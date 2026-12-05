@@ -48,5 +48,9 @@ tr.sel{background:rgba(153,69,255,.10)}
 .toast{background:#101a2c;border:1px solid var(--line);border-left:4px solid var(--green);border-radius:12px;padding:12px 14px;font-size:14px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
 .toast.err{border-left-color:var(--red)}
 .kv{display:grid;grid-template-columns:1fr auto;gap:6px 14px;font-size:14px}
+.tableScroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tableScroll table{min-width:560px}
+.pill.sideLong{color:var(--green);border-color:rgba(20,241,149,.5);background:rgba(20,241,149,.08);font-weight:700}
+.pill.sideShort{color:var(--red);border-color:rgba(255,92,122,.5);background:rgba(255,92,122,.08);font-weight:700}
 footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:36px;padding-top:18px;line-height:1.6}
 code{word-break:break-all}

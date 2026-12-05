@@ -79,7 +79,7 @@ function Header(p: { mark: number | null; addr: string; sol: number; usdc: numbe
     <header className="top"><div className="topin">
       <div className="logo"><span className="logoMark">1M</span> OneMargin</div>
       <nav className="links">
-        <a href="#traction">Traction</a><a href="#markets">Markets</a><a href="#vault">Vault</a><a href="#perp">Perp</a><a href="#health">Health</a><a href="#how">How it works</a>
+        <a href="#positions">Positions</a><a href="#traction">Traction</a><a href="#markets">Markets</a><a href="#vault">Vault</a><a href="#perp">Perp</a><a href="#health">Health</a><a href="#how">How it works</a>
       </nav>
       <div className="ticker">
         <span className="pill"><span className="dot" /> SOL {p.mark ? `$${fmt(p.mark)}` : "…"}</span>
@@ -287,28 +287,54 @@ function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: n
   );
 }
 
-function PositionsTable(p: { positions: PreviewPosition[]; mark: number; onClose: (id: string) => void }) {
-  return <>
-    <h3 style={{ margin: "14px 0 6px" }}>Open positions ({p.positions.length})</h3>
-    <table><thead><tr><th>Side</th><th>Lev</th><th>Margin</th><th>Notional</th><th>Entry → Mark</th><th>uPnL</th><th>Liq (est.)</th><th>Opened</th><th /></tr></thead><tbody>
-      {p.positions.map((pos) => { const pnl = positionPnl(pos, p.mark); return (
-        <tr key={pos.id}>
-          <td><span className={pos.side === "long" ? "good" : "bad"}>{pos.side === "long" ? "Long" : "Short"}</span></td>
-          <td>{pos.leverage}x</td><td>${fmt(pos.marginUsd)}</td><td>${fmt(pos.notionalUsd)}</td>
-          <td>${fmt(pos.entryMark)} → ${fmt(p.mark)}</td>
-          <td className={pnl >= 0 ? "good" : "bad"}>${fmt(pnl)} ({fmt(positionPnlPct(pos, p.mark))}%)</td>
-          <td>${fmt(positionLiq(pos))}</td>
-          <td className="small">{new Date(pos.openedAt).toLocaleTimeString()}</td>
-          <td><button className="ghost" onClick={() => p.onClose(pos.id)}>Close</button></td>
-        </tr>); })}
-    </tbody></table>
-  </>;
+function OpenPositionsPanel(p: {
+  positions: PreviewPosition[]; mark: number | null; credit: number; realizedPnl: number;
+  onClose: (id: string) => void; onCloseAll: () => void;
+  pred: { marketName: string; yes: number; no: number; yesPrice: number };
+}) {
+  const used = totalMargin(p.positions);
+  const available = Math.max(0, p.credit - used);
+  const usedPct = p.credit > 0 ? Math.min(100, (used / p.credit) * 100) : 0;
+  const totalUp = p.mark ? totalUPnl(p.positions, p.mark) : 0;
+  const yv = valueCollateral(p.pred.yes, p.pred.yesPrice).grossUsd;
+  const nv = valueCollateral(p.pred.no, 1 - p.pred.yesPrice).grossUsd;
+  const hasPred = p.pred.yes > 0 || p.pred.no > 0;
+  return (
+    <section className="card" id="positions">
+      <div className="between">
+        <h2 style={{ margin: 0 }}>Open positions ({p.positions.length})</h2>
+        <div className="row">
+          <span className="pill">uPnL <span className={totalUp >= 0 ? "good" : "bad"}>${fmt(totalUp)}</span></span>
+          <span className="pill">Realized <span className={p.realizedPnl >= 0 ? "good" : "bad"}>${fmt(p.realizedPnl)}</span></span>
+          {p.positions.length > 0 && <button className="red" onClick={p.onCloseAll}>Close all</button>}
+        </div>
+      </div>
+      <p className="small" style={{ margin: "8px 0 0" }}>Credit ${fmt(p.credit)} · Used ${fmt(used)} · Available ${fmt(available)}</p>
+      <div className="meter" style={{ margin: "6px 0 4px" }}><div style={{ width: `${usedPct}%`, background: usedPct > 85 ? "var(--red)" : usedPct > 60 ? "var(--amber)" : "var(--green)" }} /></div>
+      {hasPred && <p className="small" style={{ margin: "6px 0 0" }}>Prediction holdings ({p.pred.marketName}): YES {fmt(p.pred.yes, 4)} (${fmt(yv)}) · NO {fmt(p.pred.no, 4)} (${fmt(nv)})</p>}
+      {p.positions.length === 0 ? (
+        <p className="small" style={{ marginTop: 12 }}>No open positions yet — <a href="#perp">open one below ↓</a></p>
+      ) : (
+        <div className="tableScroll"><table><thead><tr><th>Side</th><th>Size</th><th>Entry → Mark</th><th>PnL</th><th>Liq. price</th><th /></tr></thead><tbody>
+          {p.positions.map((pos) => { const pnl = p.mark ? positionPnl(pos, p.mark) : 0; return (
+            <tr key={pos.id}>
+              <td><span className={`pill side${pos.side === "long" ? "Long" : "Short"}`}>{pos.side === "long" ? "Long" : "Short"}</span></td>
+              <td>${fmt(pos.notionalUsd)}<br /><span className="small">{pos.leverage}x · margin ${fmt(pos.marginUsd)}</span></td>
+              <td>${fmt(pos.entryMark)} → {p.mark ? `$${fmt(p.mark)}` : "—"}</td>
+              <td className={pnl >= 0 ? "good" : "bad"}>{p.mark ? `$${fmt(pnl)} (${fmt(positionPnlPct(pos, p.mark))}%)` : "—"}</td>
+              <td>${fmt(positionLiq(pos))}</td>
+              <td><button className="ghost" onClick={() => p.onClose(pos.id)}>Close</button></td>
+            </tr>); })}
+        </tbody></table></div>
+      )}
+    </section>
+  );
 }
 
 function PerpSection(p: {
   credit: number; mark: number | null; markErr: string; reloadMark: () => void; toast: (t: string, tx?: string, err?: boolean) => void;
-  positions: PreviewPosition[]; realizedPnl: number;
-  onOpen: (side: "long" | "short", lev: number, margin: number) => void; onClose: (id: string) => void; onCloseAll: () => void;
+  positions: PreviewPosition[];
+  onOpen: (side: "long" | "short", lev: number, margin: number) => void;
 }) {
   const [lev, setLev] = useState(10);
   const [side, setSide] = useState<"long" | "short">("long");
@@ -322,8 +348,6 @@ function PerpSection(p: {
   const prev = perpPreview(margin, mark, lev);
   const liq = side === "long" ? prev.liqLong : prev.liqShort;
   const fundingDay = prev.notionalUsd * 0.0001 * 24;
-  const totalUp = totalUPnl(p.positions, mark);
-  const usedPct = p.credit > 0 ? Math.min(100, (usedMargin / p.credit) * 100) : 0;
   const tryOpen = () => {
     if (p.positions.length >= MAX_POSITIONS) { p.toast(`Position limit reached (${MAX_POSITIONS} max) — close one first`, undefined, true); return; }
     if (margin <= 0) { p.toast("Set a margin amount first", undefined, true); return; }
@@ -333,12 +357,7 @@ function PerpSection(p: {
   return (
     <section className="card" id="perp">
       <h2>Perp preview — Phoenix SOL ${fmt(mark)}</h2>
-      <div className="kv">
-        <span>Margin used / available</span><span>${fmt(usedMargin)} used · ${fmt(available)} available of ${fmt(p.credit)} credit</span>
-        <span>Open positions</span><span>{p.positions.length} / {MAX_POSITIONS} · total notional ${fmt(totalNotional(p.positions))}</span>
-        <span>Total uPnL / realized PnL</span><span><span className={totalUp >= 0 ? "good" : "bad"}>${fmt(totalUp)}</span> / <span className={p.realizedPnl >= 0 ? "good" : "bad"}>${fmt(p.realizedPnl)}</span></span>
-      </div>
-      <div className="meter" style={{ margin: "8px 0" }}><div style={{ width: `${usedPct}%`, background: usedPct > 85 ? "var(--red)" : usedPct > 60 ? "var(--amber)" : "var(--green)" }} /></div>
+      <p className="small">Open a new preview position here. Everything already open lives in the <a href="#positions">Open positions panel ↑</a> (${fmt(available)} of ${fmt(p.credit)} credit available).</p>
       <div className="row">
         <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
         <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button>
@@ -360,10 +379,8 @@ function PerpSection(p: {
       <tbody><tr><td>uPnL ({side})</td>{[-20, -10, -5, 5, 10, 20].map((m) => { const v = prev.notionalUsd * (m / 100) * (side === "long" ? 1 : -1); return <td key={m} className={v >= 0 ? "good" : "bad"}>${fmt(v)}</td>; })}</tr></tbody></table>
       <div className="row" style={{ marginTop: 12 }}>
         <button onClick={tryOpen}>Open preview position</button>
-        {p.positions.length > 0 && <button className="red" onClick={p.onCloseAll}>Close all ({p.positions.length})</button>}
-        <span className="pill badge">{p.positions.length} open · adds a new position, keeps existing</span>
+        <span className="pill badge">{p.positions.length} / {MAX_POSITIONS} open · adds a new position, keeps existing</span>
       </div>
-      {p.positions.length > 0 && <PositionsTable positions={p.positions} mark={mark} onClose={p.onClose} />}
       <p className="small warn">Unsigned previews only — Phoenix mainnet does not accept vault credit without integration. Positions persist in this browser per burner wallet. Liquidation is an estimate (0.5% maintenance assumption).</p>
     </section>
   );
@@ -612,6 +629,9 @@ export default function Page() {
       <Header mark={mark} addr={publicKey?.toBase58() ?? ""} sol={balances?.sol ?? 0} usdc={balances?.usdc ?? 0} status={status} />
       <div className="wrap">
         <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
+        <OpenPositionsPanel positions={positions} mark={mark} credit={credit} realizedPnl={realizedPnl}
+          onClose={closePosition} onCloseAll={closeAllPositions}
+          pred={{ marketName: picked ? decodeName(picked.account) : "selected market", yes: pos.yes, no: pos.no, yesPrice }} />
         <TractionSection stats={stats} loading={statsLoading} err={statsErr} source={statsSource} onRefresh={loadStats} />
         {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
         {balances && balances.sol < 0.003 && status !== "funding" && (
@@ -633,7 +653,7 @@ export default function Page() {
           <VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut}
             addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} toast={(t) => toast(t)} />
           <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={toast}
-            positions={positions} realizedPnl={realizedPnl} onOpen={openPosition} onClose={closePosition} onCloseAll={closeAllPositions} />
+            positions={positions} onOpen={openPosition} />
         </div>
         <HealthSection credit={credit} mark={mark} gross={gross} baseHaircut={haircut} secsLeft={secsLeft} positions={positions} realizedPnl={realizedPnl} />
         <div className="grid2">
