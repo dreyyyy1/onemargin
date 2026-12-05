@@ -39,6 +39,9 @@ Judges: open the deployed URL — a burner wallet is created and funded automati
 - **Demo (1h):** "Will SOL be above $56 in 1 hour?" — PDA `At4Hx4skP9JHsHYEKvUy97ZxhFCJYpEnDkWS4CoNA3yd`, seeded 2026-12-05 at Phoenix mark $56.05, ends 2026-12-05T20:32:44Z. Demo video recorded against it (recording trade: buy $5 YES, tx `2KDCZn4YukunzMvoNe9Lda4UzriR8EsZQDyDBKvFQeXTosSZ4jNHhcQSdn5gLpq7T13qC9rHWcDwzyghq9UUbF6B`).
 - **Proof (2026-12-05, PASS):** buy $10 YES → 18.48331 YES vaulted → $10.36 gross → $7.25 margin credit at live Phoenix mark $53.84. Full tx list in the goal workspace `hidden_files/proof-2026-12-05.md`.
 
+## Live traction (public, on-chain)
+The site's **Live traction** section (and `GET /api/stats` on Vercel) reads the seeded markets' devnet history directly from Solana RPC: total pm-AMM swap trades, distinct traders, external traders (builder/sponsor/vault/test wallets labeled and excluded), approximate mUSDC volume, and the most recent trades with Solscan links. Volume = |trader mUSDC balance delta| per tx (YES↔NO swaps move no USDC and are excluded from the sum). Nothing is self-reported — judges can verify every number on Solscan. On the static GitHub Pages backup the same stats are read from RPC in the browser (capped at 50 signatures/market).
+
 ## Demo steps
 1. Pick the pinned traction market (or a fresh 1h demo market).
 2. Buy $5 YES. Watch YES price move.

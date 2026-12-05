@@ -6,7 +6,9 @@ import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
 import { useBurnerWallet } from "../lib/useBurnerWallet";
 import { marketState, minOutput, quoteSwap } from "../lib/pm-amm-helpers";
 import { fmt, perpPreview, simulateHealth, valueCollateral } from "../lib/onemargin";
-import { DEMO_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_PDA } from "../lib/config";
+import { fetchStats } from "../lib/stats";
+import type { MarketRef, StatsResponse } from "../lib/stats";
+import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
 
 type MarketRow = { pda: string; account: MarketAccount };
 type Toast = { id: number; text: string; tx?: string; err?: boolean };
@@ -74,7 +76,7 @@ function Header(p: { mark: number | null; addr: string; sol: number; usdc: numbe
     <header className="top"><div className="topin">
       <div className="logo"><span className="logoMark">1M</span> OneMargin</div>
       <nav className="links">
-        <a href="#markets">Markets</a><a href="#vault">Vault</a><a href="#perp">Perp</a><a href="#health">Health</a><a href="#how">How it works</a>
+        <a href="#traction">Traction</a><a href="#markets">Markets</a><a href="#vault">Vault</a><a href="#perp">Perp</a><a href="#health">Health</a><a href="#how">How it works</a>
       </nav>
       <div className="ticker">
         <span className="pill"><span className="dot" /> SOL {p.mark ? `$${fmt(p.mark)}` : "…"}</span>
@@ -105,6 +107,82 @@ function Hero(p: { mark: number | null; credit: number; seeded: number }) {
         <div className="stat"><div className="k">Verified proof (devnet)</div><div className="v">$50 → $16.55</div><div className="small">118.21 YES at 20% → credit → 10x preview</div></div>
       </div>
     </div>
+  );
+}
+
+type BurnerClient = ReturnType<typeof useBurnerWallet>["client"];
+type BurnerConn = ReturnType<typeof useBurnerWallet>["connection"];
+
+function useStats(client: BurnerClient, connection: BurnerConn) {
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
+  const [source, setSource] = useState("");
+  const load = useCallback(async () => {
+    setLoading(true); setErr("");
+    try {
+      const d = await fetch("/api/stats").then((r) => r.json());
+      if (d.totals) { setStats(d as StatsResponse); setSource("server"); return; }
+      throw new Error(d.error ?? "no stats");
+    } catch {
+      // Static hosting (GitHub Pages) has no /api/stats — read devnet RPC
+      // directly from the browser, capped at 50 signatures per market.
+      try {
+        const refs: MarketRef[] = [
+          { pda: TRACTION_MARKET_PDA, name: TRACTION_MARKET_NAME },
+          { pda: DEMO_MARKET_PDA, name: DEMO_MARKET_NAME },
+        ].filter((r) => r.pda);
+        const withMints = await Promise.all(refs.map(async (r) => {
+          const acct = client ? await client.fetchMarket(new PublicKey(r.pda)).catch(() => null) : null;
+          return acct ? { ...r, yesMint: acct.yesMint.toBase58(), noMint: acct.noMint.toBase58() } : r;
+        }));
+        setStats(await fetchStats(connection, withMints, 50));
+        setSource("browser RPC (static host)");
+      } catch (e) { setErr(`Stats unavailable: ${String(e).slice(0, 120)}`); }
+    } finally { setLoading(false); }
+  }, [client, connection]);
+  useEffect(() => { load(); }, [load]);
+  return { stats, loading, err, source, load };
+}
+
+function ago(ts: number | null) {
+  if (!ts) return "—";
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
+}
+
+function TractionSection(p: { stats: StatsResponse | null; loading: boolean; err: string; source: string; onRefresh: () => void }) {
+  const t = p.stats?.totals;
+  return (
+    <section className="card" id="traction">
+      <div className="between"><h2>Live traction — on-chain, public</h2><button className="ghost" onClick={p.onRefresh} disabled={p.loading}>{p.loading ? "Refreshing…" : "↻ Refresh"}</button></div>
+      <p className="small">Real trades on the seeded markets, read from Solana devnet — visible to every visitor, not just your session. Internal wallets (builder/sponsor/vault/test) are labeled and excluded from the external count.</p>
+      {p.err && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
+      {p.loading && !t ? <><div className="skel" /><div className="skel" /></> : null}
+      {t && <>
+        <div className="stats" style={{ margin: "14px 0" }}>
+          <div className="stat"><div className="k">Total trades</div><div className="v">{t.trades}</div><div className="small">pm-AMM swaps, seeded markets</div></div>
+          <div className="stat"><div className="k">External traders</div><div className="v">{t.externalTraders}</div><div className="small">distinct wallets, excl. {t.internalTraders} internal</div></div>
+          <div className="stat"><div className="k">Volume (mUSDC)</div><div className="v">${fmt(t.volumeUsdc)}</div><div className="small">approx. — see method below</div></div>
+          <div className="stat"><div className="k">Last trade</div><div className="v">{ago(t.lastTrade)}</div><div className="small">{t.lastTrade ? new Date(t.lastTrade * 1000).toLocaleString() : "no trades yet"}</div></div>
+        </div>
+        <table><thead><tr><th>Time</th><th>Market</th><th>Trader</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
+          {p.stats!.recent.map((r) => (
+            <tr key={r.signature}>
+              <td>{r.time ? new Date(r.time * 1000).toLocaleTimeString() : "—"}</td>
+              <td className="small">{r.marketName}</td>
+              <td><a href={solscanAcct(r.trader)} target="_blank" rel="noreferrer">{short(r.trader)}</a>{r.internal && <span className="pill badge" style={{ marginLeft: 6 }}>{r.internal}</span>}</td>
+              <td>{r.side}</td>
+              <td>{r.volumeUsdc === null ? "—" : `$${fmt(r.volumeUsdc)}`}</td>
+              <td><a href={solscanTx(r.signature)} target="_blank" rel="noreferrer">View ↗</a></td>
+            </tr>))}
+        </tbody></table>
+        {p.stats!.recent.length === 0 && <p className="small">No trades recorded yet on the seeded markets.</p>}
+        <p className="small" style={{ marginTop: 10 }}>{p.stats!.method} Source: {p.source}. Per market: {p.stats!.markets.map((m) => `${m.name} — ${m.trades} trades, $${fmt(m.volumeUsdc)}`).join(" · ")}</p>
+      </>}
+    </section>
   );
 }
 
@@ -267,7 +345,7 @@ function HealthSection(p: { credit: number; mark: number | null }) {
 
 function ActivitySection(p: { items: Activity[]; clear: () => void }) {
   return (
-    <section className="card"><div className="between"><h2>Activity</h2><button className="ghost" onClick={p.clear} disabled={!p.items.length}>Clear history</button></div>
+    <section className="card"><div className="between"><h2>Your activity (this session)</h2><button className="ghost" onClick={p.clear} disabled={!p.items.length}>Clear history</button></div>
       {p.items.length === 0 ? <p className="small">No trades yet this session. Your buys/sells will appear here with Solscan links.</p> :
         <table><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
           {p.items.map((a, i) => <tr key={i}><td>{a.time}</td><td>{a.market}</td><td>{a.side}</td><td>{a.amount}</td><td>{a.tx ? <a href={solscanTx(a.tx)} target="_blank" rel="noreferrer">View ↗</a> : "—"}</td></tr>)}
@@ -312,6 +390,7 @@ export default function Page() {
   const { client, connection, publicKey, balances, status, error, refresh, retryFunding } = useBurnerWallet({ storageKey: "onemargin" });
   const { markets, loading, err, load } = useMarkets(client);
   const { mark, err: markErr, reload: reloadMark } = usePhoenixMark();
+  const { stats, loading: statsLoading, err: statsErr, source: statsSource, load: loadStats } = useStats(client, connection);
   const [picked, setPicked] = useState<MarketRow | null>(null);
   const [pos, setPos] = useState({ yes: 0, no: 0 });
   const [busy, setBusy] = useState("");
@@ -389,6 +468,7 @@ export default function Page() {
       <Header mark={mark} addr={publicKey?.toBase58() ?? ""} sol={balances?.sol ?? 0} usdc={balances?.usdc ?? 0} status={status} />
       <div className="wrap">
         <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
+        <TractionSection stats={stats} loading={statsLoading} err={statsErr} source={statsSource} onRefresh={loadStats} />
         {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
         {balances && balances.sol < 0.003 && status !== "funding" && (
           <section className="card" style={{ borderColor: "#f59e0b" }}>

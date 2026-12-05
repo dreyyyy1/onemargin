@@ -1,0 +1,164 @@
+/**
+ * Public on-chain traction stats for the seeded OneMargin markets.
+ *
+ * Method (honest approximation, also footnoted in the UI):
+ * - A "trade" is a successful tx on a seeded market that invokes the pm-AMM
+ *   program's `swap` instruction (Anchor discriminator sha256("global:swap")).
+ *   Market creation and other program calls are NOT counted as trades.
+ * - Trader = first signer (fee payer) of the tx.
+ * - Volume = |trader's mUSDC token-balance delta| in that tx (pre/post token
+ *   balances). For buys this is the USDC the trader paid in (net of the small
+ *   fee slice routed elsewhere); for sells it is the USDC received. YES<->NO
+ *   swaps move no USDC, so their volume is unknown and excluded from the sum.
+ * - Side is inferred from the trader's YES/NO token deltas when the market's
+ *   mints are known, else from the USDC delta direction (Buy/Sell), else "swap".
+ * - Internal wallets (builder/sponsor/vault/test burners) are labeled and
+ *   excluded from the "external traders" count; totals include everyone.
+ */
+import { Connection, PublicKey } from "@solana/web3.js";
+import type { ParsedTransactionWithMeta, TokenBalance } from "@solana/web3.js";
+import bs58 from "bs58";
+
+export const PM_AMM_PROGRAM = "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y";
+export const MUSDC_MINT = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
+const SWAP_DISCRIMINATOR = [248, 198, 158, 145, 225, 117, 135, 200]; // sha256("global:swap")[..8]
+
+export const INTERNAL_WALLETS: Record<string, string> = {
+  "7fWB8mScBAFEQgEqjAjxVQxj7wiBAw4a98GKtzrFeGLL": "builder",
+  "42ekRCYsMuphceFcM55VZv6ubbPRThidL5e4Hbv4DSTF": "builder2",
+  "Dn48495CrvQ1z4U91pcoHAGJic5X8NmgEgmtCft3redE": "sponsor",
+  "EjnDEJnwCZBzB2Wz7bJ26u6U8yRLwYZmSbZY1vcitxsw": "vault",
+  "C3b9nRADLmJ87ynkGKHuzQKXTnSaqdEiZD5fK5r6xXzR": "test burner",
+  "9xBXErM3xSb9Je51Tt1JwYPcZYHYcYXo8SdG9b43vEd1": "recording burner",
+  "3gVvtjSb6QAtwj6pFsbgSHyN2Q8EAXqZEEF9ja1PUume": "test burner",
+};
+
+export interface MarketRef { pda: string; name: string; yesMint?: string; noMint?: string }
+export interface TradeRecord {
+  signature: string; market: string; marketName: string; trader: string;
+  internal: string | null; side: string; volumeUsdc: number | null; time: number | null;
+}
+export interface MarketStats { pda: string; name: string; trades: number; volumeUsdc: number; lastTrade: number | null }
+export interface StatsResponse {
+  generatedAt: number;
+  markets: MarketStats[];
+  totals: { trades: number; traders: number; externalTraders: number; internalTraders: number; volumeUsdc: number; volumeUnknown: number; lastTrade: number | null };
+  recent: TradeRecord[];
+  method: string;
+}
+
+const METHOD = "Trades = successful pm-AMM swap instructions on the seeded markets. Volume = |trader mUSDC balance delta| per tx (approx.; YES↔NO swaps excluded). Internal = builder/sponsor/vault/test wallets.";
+
+function isSwapIx(programId: string, data: string | undefined): boolean {
+  if (programId !== PM_AMM_PROGRAM || !data) return false;
+  try {
+    const bytes = bs58.decode(data);
+    return SWAP_DISCRIMINATOR.every((b, i) => bytes[i] === b);
+  } catch { return false; }
+}
+
+function txHasSwap(tx: ParsedTransactionWithMeta): boolean {
+  const top = tx.transaction.message.instructions;
+  const inner = (tx.meta?.innerInstructions ?? []).flatMap((g) => g.instructions);
+  return [...top, ...inner].some((ix) => "data" in ix && isSwapIx(ix.programId.toBase58(), ix.data));
+}
+
+function traderOf(tx: ParsedTransactionWithMeta): string | null {
+  const signer = tx.transaction.message.accountKeys.find((k) => k.signer);
+  return signer ? signer.pubkey.toBase58() : null;
+}
+
+/** Net UI-amount delta per mint for one owner in a tx. */
+function ownerDeltas(tx: ParsedTransactionWithMeta, owner: string): Map<string, number> {
+  const pre = new Map<number, TokenBalance>((tx.meta?.preTokenBalances ?? []).map((b) => [b.accountIndex, b]));
+  const out = new Map<string, number>();
+  for (const b of tx.meta?.postTokenBalances ?? []) {
+    if (b.owner !== owner) continue;
+    const before = Number(pre.get(b.accountIndex)?.uiTokenAmount.uiAmount ?? 0);
+    const delta = Number(b.uiTokenAmount.uiAmount ?? 0) - before;
+    if (delta !== 0) out.set(b.mint, (out.get(b.mint) ?? 0) + delta);
+  }
+  return out;
+}
+
+function inferSide(deltas: Map<string, number>, m: MarketRef): string {
+  const yes = m.yesMint ? deltas.get(m.yesMint) ?? 0 : 0;
+  const no = m.noMint ? deltas.get(m.noMint) ?? 0 : 0;
+  if (yes > 0 && no < 0) return "NO→YES";
+  if (yes < 0 && no > 0) return "YES→NO";
+  if (yes > 0) return "Buy YES";
+  if (yes < 0) return "Sell YES";
+  if (no > 0) return "Buy NO";
+  if (no < 0) return "Sell NO";
+  const usdc = deltas.get(MUSDC_MINT) ?? 0;
+  return usdc < 0 ? "Buy" : usdc > 0 ? "Sell" : "swap";
+}
+
+export function parseTrade(tx: ParsedTransactionWithMeta, m: MarketRef, signature: string): TradeRecord | null {
+  if (!tx.meta || tx.meta.err || !txHasSwap(tx)) return null;
+  const trader = traderOf(tx);
+  if (!trader) return null;
+  // Trust the tx's own embedded signature over batch position (RPC batch
+  // results have been observed misaligned with the requested order).
+  signature = tx.transaction.signatures[0] ?? signature;
+  const deltas = ownerDeltas(tx, trader);
+  const usdcDelta = deltas.get(MUSDC_MINT);
+  return {
+    signature, market: m.pda, marketName: m.name, trader,
+    internal: INTERNAL_WALLETS[trader] ?? null,
+    side: inferSide(deltas, m),
+    volumeUsdc: usdcDelta === undefined ? null : Math.abs(usdcDelta),
+    time: tx.blockTime ?? null,
+  };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function parsedBatch(conn: Connection, sigs: string[]) {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try { return await conn.getParsedTransactions(sigs, { maxSupportedTransactionVersion: 0 }); }
+    catch (e) { lastErr = e; await sleep(1500 * (attempt + 1)); }
+  }
+  throw lastErr;
+}
+
+async function fetchMarketTrades(conn: Connection, m: MarketRef, sigLimit: number): Promise<TradeRecord[]> {
+  const sigs = await conn.getSignaturesForAddress(new PublicKey(m.pda), { limit: sigLimit });
+  const ok = sigs.filter((s) => !s.err).map((s) => s.signature);
+  const trades: TradeRecord[] = [];
+  // Small batches + pauses: public devnet RPCs rate-limit parsed-tx bursts.
+  for (let i = 0; i < ok.length; i += 10) {
+    const batch = await parsedBatch(conn, ok.slice(i, i + 10));
+    batch.forEach((tx, j) => { const t = tx && parseTrade(tx, m, ok[i + j]); if (t) trades.push(t); });
+    if (i + 10 < ok.length) await sleep(400);
+  }
+  return trades;
+}
+
+export async function fetchStats(conn: Connection, markets: MarketRef[], sigLimit = 200): Promise<StatsResponse> {
+  const perMarket: MarketStats[] = [];
+  const all: TradeRecord[] = [];
+  for (const m of markets) {
+    const trades = await fetchMarketTrades(conn, m, sigLimit);
+    all.push(...trades);
+    perMarket.push({
+      pda: m.pda, name: m.name, trades: trades.length,
+      volumeUsdc: trades.reduce((s, t) => s + (t.volumeUsdc ?? 0), 0),
+      lastTrade: trades.reduce<number | null>((mx, t) => (t.time && (!mx || t.time > mx) ? t.time : mx), null),
+    });
+  }
+  const traders = new Set(all.map((t) => t.trader));
+  const external = new Set(all.filter((t) => !t.internal).map((t) => t.trader));
+  const recent = [...all].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).slice(0, 15);
+  return {
+    generatedAt: Date.now(), markets: perMarket, recent, method: METHOD,
+    totals: {
+      trades: all.length, traders: traders.size, externalTraders: external.size,
+      internalTraders: traders.size - external.size,
+      volumeUsdc: all.reduce((s, t) => s + (t.volumeUsdc ?? 0), 0),
+      volumeUnknown: all.filter((t) => t.volumeUsdc === null).length,
+      lastTrade: recent[0]?.time ?? null,
+    },
+  };
+}
