@@ -1,0 +1,14 @@
+/**
+ * Seeded OneMargin markets (devnet). PDAs are public addresses, not secrets.
+ * Override via NEXT_PUBLIC_DEMO_MARKET_PDA / NEXT_PUBLIC_TRACTION_MARKET_PDA.
+ * Defaults are filled in after seeding (see hidden_files proof/traction results
+ * in the goal workspace); empty string = not seeded yet.
+ */
+export const DEMO_MARKET_PDA =
+  process.env.NEXT_PUBLIC_DEMO_MARKET_PDA ?? "8wwRBx1MxnVf5YneX3TGJ8gk9Ha8z2e7iXNbzGjDJ1ye";
+export const TRACTION_MARKET_PDA =
+  process.env.NEXT_PUBLIC_TRACTION_MARKET_PDA ?? "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep";
+export const SEEDED_MARKET_PDAS: string[] = [TRACTION_MARKET_PDA, DEMO_MARKET_PDA].filter(Boolean);
+export const DEMO_MARKET_NAME = process.env.NEXT_PUBLIC_DEMO_MARKET_NAME ?? "Will SOL be above $55 in 1 hour?";
+export const TRACTION_MARKET_NAME =
+  process.env.NEXT_PUBLIC_TRACTION_MARKET_NAME ?? "Will SOL be above $54 on Dec 8?";
