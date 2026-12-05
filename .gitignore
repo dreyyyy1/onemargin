@@ -14,3 +14,4 @@ builder-wallet.json
 !.env.example
 .vercel
 out/
+.env*
