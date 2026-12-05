@@ -287,6 +287,24 @@ function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: n
   );
 }
 
+function PositionsTable(p: { positions: PreviewPosition[]; mark: number; onClose: (id: string) => void }) {
+  return <>
+    <h3 style={{ margin: "14px 0 6px" }}>Open positions ({p.positions.length})</h3>
+    <table><thead><tr><th>Side</th><th>Lev</th><th>Margin</th><th>Notional</th><th>Entry → Mark</th><th>uPnL</th><th>Liq (est.)</th><th>Opened</th><th /></tr></thead><tbody>
+      {p.positions.map((pos) => { const pnl = positionPnl(pos, p.mark); return (
+        <tr key={pos.id}>
+          <td><span className={pos.side === "long" ? "good" : "bad"}>{pos.side === "long" ? "Long" : "Short"}</span></td>
+          <td>{pos.leverage}x</td><td>${fmt(pos.marginUsd)}</td><td>${fmt(pos.notionalUsd)}</td>
+          <td>${fmt(pos.entryMark)} → ${fmt(p.mark)}</td>
+          <td className={pnl >= 0 ? "good" : "bad"}>${fmt(pnl)} ({fmt(positionPnlPct(pos, p.mark))}%)</td>
+          <td>${fmt(positionLiq(pos))}</td>
+          <td className="small">{new Date(pos.openedAt).toLocaleTimeString()}</td>
+          <td><button className="ghost" onClick={() => p.onClose(pos.id)}>Close</button></td>
+        </tr>); })}
+    </tbody></table>
+  </>;
+}
+
 function PerpSection(p: {
   credit: number; mark: number | null; markErr: string; reloadMark: () => void; toast: (t: string, tx?: string, err?: boolean) => void;
   positions: PreviewPosition[]; realizedPnl: number;
@@ -345,21 +363,7 @@ function PerpSection(p: {
         {p.positions.length > 0 && <button className="red" onClick={p.onCloseAll}>Close all ({p.positions.length})</button>}
         <span className="pill badge">{p.positions.length} open · adds a new position, keeps existing</span>
       </div>
-      {p.positions.length > 0 && <>
-        <h3 style={{ margin: "14px 0 6px" }}>Open positions ({p.positions.length})</h3>
-        <table><thead><tr><th>Side</th><th>Lev</th><th>Margin</th><th>Notional</th><th>Entry → Mark</th><th>uPnL</th><th>Liq (est.)</th><th>Opened</th><th /></tr></thead><tbody>
-          {p.positions.map((pos) => { const pnl = positionPnl(pos, mark); return (
-            <tr key={pos.id}>
-              <td><span className={pos.side === "long" ? "good" : "bad"}>{pos.side === "long" ? "Long" : "Short"}</span></td>
-              <td>{pos.leverage}x</td><td>${fmt(pos.marginUsd)}</td><td>${fmt(pos.notionalUsd)}</td>
-              <td>${fmt(pos.entryMark)} → ${fmt(mark)}</td>
-              <td className={pnl >= 0 ? "good" : "bad"}>${fmt(pnl)} ({fmt(positionPnlPct(pos, mark))}%)</td>
-              <td>${fmt(positionLiq(pos))}</td>
-              <td className="small">{new Date(pos.openedAt).toLocaleTimeString()}</td>
-              <td><button className="ghost" onClick={() => p.onClose(pos.id)}>Close</button></td>
-            </tr>); })}
-        </tbody></table>
-      </>}
+      {p.positions.length > 0 && <PositionsTable positions={p.positions} mark={mark} onClose={p.onClose} />}
       <p className="small warn">Unsigned previews only — Phoenix mainnet does not accept vault credit without integration. Positions persist in this browser per burner wallet. Liquidation is an estimate (0.5% maintenance assumption).</p>
     </section>
   );
