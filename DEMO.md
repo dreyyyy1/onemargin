@@ -24,7 +24,7 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://dreyyyy1.githu
    Show: Vault section valuation (tokens × price → gross → credit). Reference verified proof math: $50 → 118.21 YES at 20% → $16.55 credit; use the actual demo amount traded on screen.
 
 5. **(1:10) Perp preview — honest limit said out loud**
-   "Open a Phoenix perp preview against that credit at the live Phoenix SOL mark. Honest limit: this is an unsigned preview — Phoenix mainnet needs an integration to accept vault credit, the same pattern STRIKE uses."
+   "Open a Phoenix perp preview against that credit at the live Phoenix SOL mark. Honest limit: this is an unsigned preview — Phoenix mainnet needs an integration to accept vault credit."
    Show: Perp section, 10x notional + liquidation estimates, Phoenix mark value.
 
 6. **(1:30) Health — keeper crash sim**
