@@ -6,7 +6,9 @@ import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
 import { useBurnerWallet } from "../lib/useBurnerWallet";
 import { marketState, minOutput, quoteSwap } from "../lib/pm-amm-helpers";
 import { fmt, perpPreview, simulateHealth, valueCollateral } from "../lib/onemargin";
-import { creditAt, effectiveHaircut, expiryAddOn, expiryBucket, runKeeperSim } from "../lib/risk";
+import { creditAt, effectiveHaircut, expiryAddOn, expiryBucket, runKeeperSim, runKeeperSimMulti } from "../lib/risk";
+import { MAX_POSITIONS, combinedHealth, positionLiq, positionPnl, positionPnlPct, totalMargin, totalNotional, totalUPnl } from "../lib/positions";
+import type { PreviewPosition } from "../lib/positions";
 import { fetchStats } from "../lib/stats";
 import type { MarketRef, StatsResponse } from "../lib/stats";
 import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
@@ -285,30 +287,53 @@ function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: n
   );
 }
 
-function PerpSection(p: { credit: number; mark: number | null; markErr: string; reloadMark: () => void; toast: (t: string) => void }) {
+function PerpSection(p: {
+  credit: number; mark: number | null; markErr: string; reloadMark: () => void; toast: (t: string, tx?: string, err?: boolean) => void;
+  positions: PreviewPosition[]; realizedPnl: number;
+  onOpen: (side: "long" | "short", lev: number, margin: number) => void; onClose: (id: string) => void; onCloseAll: () => void;
+}) {
   const [lev, setLev] = useState(10);
   const [side, setSide] = useState<"long" | "short">("long");
-  const [sizePct, setSizePct] = useState(100);
-  const [open, setOpen] = useState(false);
+  const [marginMode, setMarginMode] = useState<{ kind: "usd" | "pct"; v: number }>({ kind: "pct", v: 100 });
+  const [customMargin, setCustomMargin] = useState("");
   if (!p.mark) return <section className="card" id="perp"><h2>Perp preview — Phoenix SOL</h2><p>Loading Phoenix SOL mark… {p.markErr && <span className="bad">{p.markErr}</span>}</p><button className="ghost" onClick={p.reloadMark}>Retry mark</button></section>;
-  const used = p.credit * (sizePct / 100);
-  const prev = perpPreview(used, p.mark, lev);
+  const mark = p.mark;
+  const usedMargin = totalMargin(p.positions);
+  const available = Math.max(0, p.credit - usedMargin);
+  const margin = customMargin ? Number(customMargin) || 0 : marginMode.kind === "usd" ? marginMode.v : available * (marginMode.v / 100);
+  const prev = perpPreview(margin, mark, lev);
   const liq = side === "long" ? prev.liqLong : prev.liqShort;
   const fundingDay = prev.notionalUsd * 0.0001 * 24;
+  const totalUp = totalUPnl(p.positions, mark);
+  const usedPct = p.credit > 0 ? Math.min(100, (usedMargin / p.credit) * 100) : 0;
+  const tryOpen = () => {
+    if (p.positions.length >= MAX_POSITIONS) { p.toast(`Position limit reached (${MAX_POSITIONS} max) — close one first`, undefined, true); return; }
+    if (margin <= 0) { p.toast("Set a margin amount first", undefined, true); return; }
+    if (margin > available + 1e-9) { p.toast(`Not enough available credit: need $${fmt(margin)} margin, $${fmt(available)} available ($${fmt(usedMargin)} of $${fmt(p.credit)} already used)`, undefined, true); return; }
+    p.onOpen(side, lev, margin);
+  };
   return (
     <section className="card" id="perp">
-      <h2>Perp preview — Phoenix SOL ${fmt(p.mark)}</h2>
+      <h2>Perp preview — Phoenix SOL ${fmt(mark)}</h2>
+      <div className="kv">
+        <span>Margin used / available</span><span>${fmt(usedMargin)} used · ${fmt(available)} available of ${fmt(p.credit)} credit</span>
+        <span>Open positions</span><span>{p.positions.length} / {MAX_POSITIONS} · total notional ${fmt(totalNotional(p.positions))}</span>
+        <span>Total uPnL / realized PnL</span><span><span className={totalUp >= 0 ? "good" : "bad"}>${fmt(totalUp)}</span> / <span className={p.realizedPnl >= 0 ? "good" : "bad"}>${fmt(p.realizedPnl)}</span></span>
+      </div>
+      <div className="meter" style={{ margin: "8px 0" }}><div style={{ width: `${usedPct}%`, background: usedPct > 85 ? "var(--red)" : usedPct > 60 ? "var(--amber)" : "var(--green)" }} /></div>
       <div className="row">
         <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
         <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button>
         {[5, 10, 20].map((l) => <button key={l} className={`chip${lev === l ? " on" : ""}`} onClick={() => setLev(l)}>{l}x</button>)}
-        {[25, 50, 75, 100].map((s) => <button key={s} className={`chip${sizePct === s ? " on" : ""}`} onClick={() => setSizePct(s)}>{s === 100 ? "Max" : `${s}%`}</button>)}
+        {[5, 10, 25].map((n) => <button key={n} className={`chip${!customMargin && marginMode.kind === "usd" && marginMode.v === n ? " on" : ""}`} onClick={() => { setMarginMode({ kind: "usd", v: n }); setCustomMargin(""); }}>${n}</button>)}
+        {[25, 50, 75, 100].map((s) => <button key={s} className={`chip${!customMargin && marginMode.kind === "pct" && marginMode.v === s ? " on" : ""}`} onClick={() => { setMarginMode({ kind: "pct", v: s }); setCustomMargin(""); }}>{s === 100 ? "Max" : `${s}%`}</button>)}
+        <input placeholder="Custom margin $" value={customMargin} onChange={(e) => setCustomMargin(e.target.value.replace(/[^0-9.]/g, ""))} style={{ width: 130 }} />
       </div>
-      <label className="small">Leverage: {lev}x (1–20x)</label>
+      <label className="small">Leverage: {lev}x (1–20x) · new position margin ${fmt(margin)}</label>
       <input type="range" min={1} max={20} value={lev} onChange={(e) => setLev(Number(e.target.value))} />
       <div className="kv" style={{ marginTop: 10 }}>
-        <span>Margin used</span><span>${fmt(used)} of ${fmt(p.credit)}</span>
-        <span>Entry (mark)</span><span>${fmt(p.mark)}</span>
+        <span>New position margin</span><span>${fmt(margin)} of ${fmt(available)} available</span>
+        <span>Entry (mark)</span><span>${fmt(mark)}</span>
         <span>Notional / size</span><span>${fmt(prev.notionalUsd)} · {fmt(prev.sizeSol, 4)} SOL</span>
         <span>Liquidation ({side}, est.)</span><span>${fmt(liq)}</span>
         <span>Funding est. (1bp/h)</span><span>~${fmt(fundingDay)}/day</span>
@@ -316,16 +341,31 @@ function PerpSection(p: { credit: number; mark: number | null; markErr: string; 
       <table><thead><tr><th>SOL move</th><th>-20%</th><th>-10%</th><th>-5%</th><th>+5%</th><th>+10%</th><th>+20%</th></tr></thead>
       <tbody><tr><td>uPnL ({side})</td>{[-20, -10, -5, 5, 10, 20].map((m) => { const v = prev.notionalUsd * (m / 100) * (side === "long" ? 1 : -1); return <td key={m} className={v >= 0 ? "good" : "bad"}>${fmt(v)}</td>; })}</tr></tbody></table>
       <div className="row" style={{ marginTop: 12 }}>
-        {!open ? <button onClick={() => { setOpen(true); p.toast(`Preview ${side} opened: $${fmt(prev.notionalUsd)} at ${lev}x (unsigned)`); }}>Open preview position</button>
-          : <button className="red" onClick={() => { setOpen(false); p.toast("Preview position closed"); }}>Close preview position</button>}
-        {open && <span className="pill badge">Preview {side} · ${fmt(prev.notionalUsd)} · {lev}x</span>}
+        <button onClick={tryOpen}>Open preview position</button>
+        {p.positions.length > 0 && <button className="red" onClick={p.onCloseAll}>Close all ({p.positions.length})</button>}
+        <span className="pill badge">{p.positions.length} open · adds a new position, keeps existing</span>
       </div>
-      <p className="small warn">Unsigned preview only — Phoenix mainnet does not accept vault credit without integration. Liquidation is an estimate (0.5% maintenance assumption).</p>
+      {p.positions.length > 0 && <>
+        <h3 style={{ margin: "14px 0 6px" }}>Open positions ({p.positions.length})</h3>
+        <table><thead><tr><th>Side</th><th>Lev</th><th>Margin</th><th>Notional</th><th>Entry → Mark</th><th>uPnL</th><th>Liq (est.)</th><th>Opened</th><th /></tr></thead><tbody>
+          {p.positions.map((pos) => { const pnl = positionPnl(pos, mark); return (
+            <tr key={pos.id}>
+              <td><span className={pos.side === "long" ? "good" : "bad"}>{pos.side === "long" ? "Long" : "Short"}</span></td>
+              <td>{pos.leverage}x</td><td>${fmt(pos.marginUsd)}</td><td>${fmt(pos.notionalUsd)}</td>
+              <td>${fmt(pos.entryMark)} → ${fmt(mark)}</td>
+              <td className={pnl >= 0 ? "good" : "bad"}>${fmt(pnl)} ({fmt(positionPnlPct(pos, mark))}%)</td>
+              <td>${fmt(positionLiq(pos))}</td>
+              <td className="small">{new Date(pos.openedAt).toLocaleTimeString()}</td>
+              <td><button className="ghost" onClick={() => p.onClose(pos.id)}>Close</button></td>
+            </tr>); })}
+        </tbody></table>
+      </>}
+      <p className="small warn">Unsigned previews only — Phoenix mainnet does not accept vault credit without integration. Positions persist in this browser per burner wallet. Liquidation is an estimate (0.5% maintenance assumption).</p>
     </section>
   );
 }
 
-function HealthSection(p: { credit: number; mark: number | null; gross: number; baseHaircut: number; secsLeft: number }) {
+function HealthSection(p: { credit: number; mark: number | null; gross: number; baseHaircut: number; secsLeft: number; positions: PreviewPosition[]; realizedPnl: number }) {
   const [move, setMove] = useState(-10);
   const [side, setSide] = useState<"long" | "short">("long");
   const [lev] = useState(10);
@@ -333,11 +373,20 @@ function HealthSection(p: { credit: number; mark: number | null; gross: number; 
   const [expiryOn, setExpiryOn] = useState(true);
   const [collateral, setCollateral] = useState("");
   const gross = collateral ? Number(collateral) || 0 : p.gross > 0 ? p.gross : 50;
+  const hasPos = p.positions.length > 0 && p.mark !== null;
+  // With open positions the sim runs on ALL of them (shock hits every
+  // position, keeper closes worst-first). Without, fall back to the
+  // hypothetical single-position Scenario B comparison.
   const simIn = { grossUsd: gross, baseHaircut: p.baseHaircut, secondsToExpiry: p.secsLeft, leverage: lev, side, shockPct: move, resolutionLoss: resLoss };
   const on = runKeeperSim({ ...simIn, expiryHaircutOn: true });
   const off = runKeeperSim({ ...simIn, expiryHaircutOn: false });
-  const shown = expiryOn ? on : off;
+  const multiIn = hasPos ? { positions: p.positions, grossUsd: gross, baseHaircut: p.baseHaircut, secondsToExpiry: p.secsLeft, mark: p.mark as number, shockPct: move, resolutionLoss: resLoss, realizedPnlUsd: p.realizedPnl } : null;
+  const mOn = multiIn ? runKeeperSimMulti({ ...multiIn, expiryHaircutOn: true }) : null;
+  const mOff = multiIn ? runKeeperSimMulti({ ...multiIn, expiryHaircutOn: false }) : null;
+  const shownSteps = hasPos ? (expiryOn ? mOn! : mOff!).steps : (expiryOn ? on : off).steps;
   const cur = p.mark && p.credit > 0 ? simulateHealth(p.credit, p.mark, lev, move, side) : null;
+  const live = hasPos ? combinedHealth(p.positions, p.credit, p.realizedPnl, (p.mark as number) * (1 + move / 100)) : null;
+  const liveNow = hasPos ? combinedHealth(p.positions, p.credit, p.realizedPnl, p.mark as number) : null;
   const verdict = (r: typeof on, label: string) => (
     <div className="stat" style={{ borderColor: r.survives ? "var(--green)" : "var(--red)" }}>
       <div className="k">{label}</div>
@@ -345,13 +394,26 @@ function HealthSection(p: { credit: number; mark: number | null; gross: number; 
       <div className="small">haircut {Math.round(r.effectiveHaircut * 100)}% → credit ${fmt(r.creditUsd)} → {lev}x = ${fmt(r.notionalUsd)} · uPnL ${fmt(r.uPnlUsd)}</div>
     </div>
   );
+  const mVerdict = (r: NonNullable<typeof mOn>, label: string) => (
+    <div className="stat" style={{ borderColor: r.survives ? "var(--green)" : "var(--red)" }}>
+      <div className="k">{label}</div>
+      <div className="v" style={{ color: r.survives ? "var(--green)" : "var(--red)" }}>{r.survives ? `Survives · $${fmt(r.finalEquityUsd)}` : `Bad debt $${fmt(r.badDebtUsd)}`}</div>
+      <div className="small">haircut {Math.round(r.effectiveHaircut * 100)}% → credit ${fmt(r.creditUsd)} · margin ${fmt(r.totalMarginUsd)} · notional ${fmt(r.totalNotionalUsd)} · uPnL ${fmt(r.uPnlUsd)} · keeper closed {r.closedCount}/{p.positions.length}</div>
+    </div>
+  );
   return (
     <section className="card" id="health">
-      <div className="between"><h2>Combined health + keeper simulation ({lev}x {side})</h2><span className="pill badge">Simulation — no real trades</span></div>
-      <p className="small">Scenario B: the prediction loses (collateral gaps to $0 at resolution) while the perp is also losing. Compare the same shock with the expiry haircut ON vs OFF. Keeper sells prediction collateral first (2% pm-AMM fee), then closes the perp. On-chain keeper is roadmap — this is a browser simulation.</p>
+      <div className="between"><h2>Combined health + keeper simulation{hasPos ? ` — your ${p.positions.length} open position(s)` : ` (${lev}x ${side})`}</h2><span className="pill badge">Simulation — no real trades</span></div>
+      <p className="small">Scenario B: the prediction loses (collateral gaps to $0 at resolution) while the perp is also losing. Compare the same shock with the expiry haircut ON vs OFF. Keeper sells prediction collateral first (2% pm-AMM fee), then closes positions worst-first. On-chain keeper is roadmap — this is a browser simulation.{hasPos ? " The shock applies to all your open positions." : " Open preview positions above to run this on your actual positions."}</p>
+      {liveNow && <div className="stats" style={{ margin: "12px 0" }}>
+        <div className="stat"><div className="k">Combined health (live)</div><div className="v" style={{ color: liveNow.healthFactor >= 1.5 ? "var(--green)" : liveNow.healthFactor >= 1 ? "var(--amber)" : "var(--red)" }}>{fmt(liveNow.healthFactor)}</div><div className="small">equity ${fmt(liveNow.equityUsd)} / maintenance ${fmt(liveNow.maintenanceUsd)}</div></div>
+        <div className="stat"><div className="k">Equity</div><div className="v">${fmt(liveNow.equityUsd)}</div><div className="small">credit ${fmt(p.credit)} + realized ${fmt(p.realizedPnl)} + uPnL ${fmt(liveNow.uPnlUsd)}</div></div>
+        <div className="stat"><div className="k">Maintenance</div><div className="v">${fmt(liveNow.maintenanceUsd)}</div><div className="small">Σ notional×0.5% + Σ margin×10%</div></div>
+        <div className="stat"><div className="k">Keeper status</div><div className="v" style={{ fontSize: 15 }}>{liveNow.keeperAction}</div><div className="small">{p.positions.length} position(s) · notional ${fmt(totalNotional(p.positions))}</div></div>
+      </div>}
       <div className="row">
-        <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
-        <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button>
+        {!hasPos && <><button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
+        <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button></>}
         <button className="red" onClick={() => setMove(-10)}>Crash −10%</button>
         <button className="ghost" onClick={() => setMove(10)}>Pump +10%</button>
         <button className="ghost" onClick={() => setMove(0)}>Reset 0%</button>
@@ -362,14 +424,14 @@ function HealthSection(p: { credit: number; mark: number | null; gross: number; 
       <label className="small">SOL shock: {move}% (−30%…+30%) · market expires in {countdown(Math.floor(Date.now() / 1000) + p.secsLeft)}</label>
       <input type="range" min={-30} max={30} value={move} onChange={(e) => setMove(Number(e.target.value))} />
       <div className="stats" style={{ margin: "12px 0" }}>
-        {verdict(on, "With expiry haircut")}
-        {verdict(off, "Without (flat haircut only)")}
+        {hasPos ? <>{mVerdict(mOn!, "Your positions — with expiry haircut")}{mVerdict(mOff!, "Your positions — without (flat only)")}</> : <>{verdict(on, "With expiry haircut")}{verdict(off, "Without (flat haircut only)")}</>}
       </div>
       <h3 style={{ margin: "8px 0 4px" }}>Keeper sequence — expiry haircut {expiryOn ? "ON" : "OFF"}</h3>
       <ol className="small" style={{ margin: "4px 0 4px 18px", lineHeight: 1.7 }}>
-        {shown.steps.map((s, i) => <li key={i}>{s}</li>)}
+        {shownSteps.map((s, i) => <li key={i}>{s}</li>)}
       </ol>
-      {cur && <p className="small">Your live position at this shock: health <b>{fmt(cur.healthFactor)}</b> · mark ${fmt(cur.markAfter)} · uPnL <span className={cur.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(cur.uPnlUsd)}</span> · {cur.keeperAction}</p>}
+      {live && <p className="small">Your {p.positions.length} position(s) at this shock: health <b>{fmt(live.healthFactor)}</b> · mark ${fmt((p.mark as number) * (1 + move / 100))} · total uPnL <span className={live.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(live.uPnlUsd)}</span> · {live.keeperAction}</p>}
+      {!hasPos && cur && <p className="small">Hypothetical {lev}x {side} on your credit at this shock: health <b>{fmt(cur.healthFactor)}</b> · mark ${fmt(cur.markAfter)} · uPnL <span className={cur.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(cur.uPnlUsd)}</span> · {cur.keeperAction}</p>}
     </section>
   );
 }
@@ -377,7 +439,7 @@ function HealthSection(p: { credit: number; mark: number | null; gross: number; 
 function ActivitySection(p: { items: Activity[]; clear: () => void }) {
   return (
     <section className="card"><div className="between"><h2>Your activity (this session)</h2><button className="ghost" onClick={p.clear} disabled={!p.items.length}>Clear history</button></div>
-      {p.items.length === 0 ? <p className="small">No trades yet this session. Your buys/sells will appear here with Solscan links.</p> :
+      {p.items.length === 0 ? <p className="small">No trades yet this session. Your buys/sells appear here with Solscan links; perp preview opens/closes are logged too (no tx — unsigned).</p> :
         <table><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
           {p.items.map((a, i) => <tr key={i}><td>{a.time}</td><td>{a.market}</td><td>{a.side}</td><td>{a.amount}</td><td>{a.tx ? <a href={solscanTx(a.tx)} target="_blank" rel="noreferrer">View ↗</a> : "—"}</td></tr>)}
         </tbody></table>}
@@ -409,7 +471,7 @@ function HowSection() {
       <div className="grid3">
         <div><h3>1 · Buy YES/NO</h3><p className="small">Trade binary outcome tokens on PREDICT pm-AMM (devnet mUSDC, burner wallet). 1 winning token = 1 USDC at settlement.</p></div>
         <div><h3>2 · Vault → credit</h3><p className="small">Outcome tokens are standard SPL tokens. The vault values them at the live AMM price minus a haircut and issues margin credit. The haircut grows as settlement nears (expiry add-on 0% → +50%), so credit decays before collateral can gap to $0.</p></div>
-        <div><h3>3 · Perp + keeper</h3><p className="small">Preview a Phoenix perp against that credit under one health factor. If health drops, the keeper sells prediction collateral first.</p></div>
+        <div><h3>3 · Perp + keeper</h3><p className="small">Preview multiple Phoenix perp positions against that credit under one combined health factor — margin is shared, so each new position draws from the same available credit. If health drops, the keeper sells prediction collateral first, then closes positions worst-first.</p></div>
       </div>
       <h3>Honest limits</h3>
       <p className="small">Devnet only, $0 mainnet spend. Perp leg is an unsigned preview — Phoenix mainnet acceptance of vault credit needs a Phoenix integration. Demo vault values tokens in-wallet; production vault is an SPL vault account (transfer proven on devnet). Liquidation prices are estimates. Demo market PDA: <code>{DEMO_MARKET_PDA}</code></p>
@@ -430,6 +492,20 @@ export default function Page() {
   const [haircut, setHaircut] = useState(0.3);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [positions, setPositions] = useState<PreviewPosition[]>([]);
+  const [realizedPnl, setRealizedPnl] = useState(0);
+  const posKey = publicKey ? `onemargin-positions-${publicKey.toBase58()}` : "";
+  useEffect(() => {
+    if (!posKey) return;
+    try {
+      const raw = localStorage.getItem(posKey);
+      if (raw) { const d = JSON.parse(raw) as { positions: PreviewPosition[]; realizedPnl: number }; setPositions(Array.isArray(d.positions) ? d.positions : []); setRealizedPnl(Number(d.realizedPnl) || 0); }
+    } catch { /* corrupted storage — start fresh */ }
+  }, [posKey]);
+  useEffect(() => {
+    if (!posKey) return;
+    try { localStorage.setItem(posKey, JSON.stringify({ positions, realizedPnl })); } catch { /* storage full/blocked */ }
+  }, [posKey, positions, realizedPnl]);
   const toast = useCallback((text: string, tx?: string, isErr?: boolean) => {
     const id = Date.now() + Math.random();
     setToasts((t) => [...t.slice(-3), { id, text, tx, err: isErr }]);
@@ -453,6 +529,36 @@ export default function Page() {
 
   useEffect(() => { if (!picked && markets.length) { setPicked(markets[0]); readPos(markets[0]); } }, [markets, picked, readPos]);
   const onPick = (r: MarketRow) => { setPicked(r); readPos(r); };
+
+  const logPreview = (sideLabel: string, amount: string) =>
+    setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: "SOL perp (preview)", side: sideLabel, amount }, ...a]);
+  const openPosition = (side: "long" | "short", lev: number, margin: number) => {
+    if (!mark) { toast("Phoenix mark unavailable — retry in a few seconds", undefined, true); return; }
+    const pos: PreviewPosition = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, side, leverage: lev,
+      marginUsd: margin, notionalUsd: margin * lev, entryMark: mark, openedAt: Date.now(),
+    };
+    setPositions((ps) => [...ps, pos]);
+    toast(`Preview ${side} opened: $${fmt(pos.notionalUsd)} notional at ${lev}x, margin $${fmt(margin)} (unsigned)`);
+    logPreview(`Open ${side} ${lev}x (preview)`, `$${fmt(margin)} margin`);
+  };
+  const closePosition = (id: string) => {
+    const pos = positions.find((x) => x.id === id);
+    if (!pos || !mark) return;
+    const pnl = positionPnl(pos, mark);
+    setPositions((ps) => ps.filter((x) => x.id !== id));
+    setRealizedPnl((r) => r + pnl);
+    toast(`Preview ${pos.side} ${pos.leverage}x closed: realized PnL $${fmt(pnl)} (unsigned)`);
+    logPreview(`Close ${pos.side} ${pos.leverage}x (preview)`, `PnL $${fmt(pnl)}`);
+  };
+  const closeAllPositions = () => {
+    if (!mark || positions.length === 0) return;
+    const pnl = totalUPnl(positions, mark);
+    setRealizedPnl((r) => r + pnl);
+    toast(`Closed all ${positions.length} preview position(s): realized PnL $${fmt(pnl)} (unsigned)`);
+    logPreview(`Close all ${positions.length} (preview)`, `PnL $${fmt(pnl)}`);
+    setPositions([]);
+  };
 
   const quoteText = useMemo(() => {
     if (!picked || amtUsd <= 0) return "";
@@ -522,9 +628,10 @@ export default function Page() {
         <div className="grid2">
           <VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut}
             addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} toast={(t) => toast(t)} />
-          <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={(t) => toast(t)} />
+          <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={toast}
+            positions={positions} realizedPnl={realizedPnl} onOpen={openPosition} onClose={closePosition} onCloseAll={closeAllPositions} />
         </div>
-        <HealthSection credit={credit} mark={mark} gross={gross} baseHaircut={haircut} secsLeft={secsLeft} />
+        <HealthSection credit={credit} mark={mark} gross={gross} baseHaircut={haircut} secsLeft={secsLeft} positions={positions} realizedPnl={realizedPnl} />
         <div className="grid2">
           <ActivitySection items={activity} clear={() => setActivity([])} />
           <ShareSection toast={(t) => toast(t)} />

@@ -28,7 +28,7 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://dreyyyy1.githu
    Show: Perp section, 10x notional + liquidation estimates, Phoenix mark value.
 
 6. **(1:30) Health — keeper crash sim**
-   "One combined health factor. Simulate minus ten percent SOL: the keeper sells prediction collateral first, then reduces the perp."
+   "One combined health factor across all open positions. Simulate minus ten percent SOL: the keeper sells prediction collateral first, then closes positions worst-first."
    Show: Health section −10% simulation, keeper action text.
 
 7. **(1:45) Close**
