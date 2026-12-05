@@ -1,135 +1,330 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import type { MarketAccount } from "@pm-amm/sdk";
+import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
 import { useBurnerWallet } from "../lib/useBurnerWallet";
 import { marketState, minOutput, quoteSwap } from "../lib/pm-amm-helpers";
 import { fmt, perpPreview, simulateHealth, valueCollateral } from "../lib/onemargin";
-import { SEEDED_MARKET_PDAS } from "../lib/config";
+import { DEMO_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_PDA } from "../lib/config";
 
 type MarketRow = { pda: string; account: MarketAccount };
+type Toast = { id: number; text: string; tx?: string; err?: boolean };
+type Activity = { time: string; market: string; side: string; amount: string; tx?: string };
+const DEMO_URL = "https://dreyyyy1.github.io/onemargin/";
+const REPO_URL = "https://github.com/dreyyyy1/onemargin";
+const VAULT_ADDR = "EjnDEJnwCZBzB2Wz7bJ26u6U8yRLwYZmSbZY1vcitxsw";
+const BUILDER_ADDR = "7fWB8mScBAFEQgEqjAjxVQxj7wiBAw4a98GKtzrFeGLL";
 const decodeName = (m: MarketAccount) => Buffer.from(m.name).toString().replace(/\0/g, "");
+const short = (a: string) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+const solscanTx = (s: string) => `https://solscan.io/tx/${s}?cluster=devnet`;
+const solscanAcct = (a: string) => `https://solscan.io/account/${a}?cluster=devnet`;
+function countdown(endTs: number) {
+  const s = Math.max(0, endTs - Math.floor(Date.now() / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
 
 function usePhoenixMark() {
   const [mark, setMark] = useState<number | null>(null);
-  useEffect(() => {
-    let live = true;
-    // Primary: /api/phoenix proxy (Vercel/server). Fallback: direct Phoenix REST
-    // (verified CORS access-control-allow-origin: * 2026-12-05) for static hosting.
-    const load = async () => {
+  const [err, setErr] = useState("");
+  const load = useCallback(async () => {
+    try {
+      const d = await fetch("/api/phoenix").then((r) => r.json());
+      if (d.mark) { setMark(d.mark); setErr(""); return; }
+      throw new Error("no mark");
+    } catch {
       try {
-        const d = await fetch("/api/phoenix").then((r) => r.json());
-        if (live && d.mark) { setMark(d.mark); return; }
-        throw new Error("no mark from proxy");
-      } catch {
-        try {
-          const candles = await fetch("https://perp-api.phoenix.trade/v1/candles/SOL?timeframe=1m").then((r) => r.json());
-          const last = candles[candles.length - 1];
-          if (live && last?.markClose) setMark(last.markClose);
-        } catch { /* keep last mark */ }
-      }
-    };
-    load();
-    const t = setInterval(load, 20000); // poll ≥15s per pm-AMM kit guidance
-    return () => { live = false; clearInterval(t); };
+        const c = await fetch("https://perp-api.phoenix.trade/v1/candles/SOL?timeframe=1m").then((r) => r.json());
+        const last = c[c.length - 1];
+        if (last?.markClose) { setMark(last.markClose); setErr(""); }
+      } catch { setErr("Phoenix mark unavailable"); }
+    }
   }, []);
-  return mark;
+  useEffect(() => { load(); const t = setInterval(load, 20000); return () => clearInterval(t); }, [load]);
+  return { mark, err, reload: load };
 }
 
 function useMarkets(client: ReturnType<typeof useBurnerWallet>["client"]) {
   const [markets, setMarkets] = useState<MarketRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
   const load = useCallback(async () => {
     if (!client) return;
-    setLoading(true);
+    setLoading(true); setErr("");
     try {
       const all = (await client.fetchAllMarkets(443)) as unknown as MarketRow[];
       const now = Math.floor(Date.now() / 1000);
       const live = all.filter((r) => !r.account.resolved && r.account.endTs.toNumber() > now);
-      const seeded = SEEDED_MARKET_PDAS.map((pda) => live.find((r) => r.pda === pda)).filter(Boolean) as MarketRow[];
+      const seeded = SEEDED_MARKET_PDAS.map((p) => live.find((r) => r.pda === p)).filter(Boolean) as MarketRow[];
       const rest = live.filter((r) => !SEEDED_MARKET_PDAS.includes(r.pda));
-      setMarkets([...seeded, ...rest].slice(0, 12));
-    } finally { setLoading(false); }
+      setMarkets([...seeded, ...rest].slice(0, 20));
+    } catch (e) { setErr(String(e)); } finally { setLoading(false); }
   }, [client]);
   useEffect(() => { load(); }, [load]);
-  return { markets, loading, load };
+  return { markets, loading, err, load };
 }
 
-function MarketsSection(props: { rows: MarketRow[]; onPick: (r: MarketRow) => void; picked: string; onBuy: (r: MarketRow, dir: "usdcToYes" | "usdcToNo") => void; busy: string }) {
+function Header(p: { mark: number | null; addr: string; sol: number; usdc: number; status: string }) {
   return (
-    <section>
-      <h2>1 · Markets — buy YES/NO on pm-AMM (devnet)</h2>
-      <p className="small">Live devnet markets. Buy $5 YES or NO with your burner wallet, then use the tokens as margin below.</p>
-      <table><thead><tr><th>Market</th><th>YES price</th><th>Actions</th></tr></thead>
-      <tbody>{props.rows.map((r) => (
-        <tr key={r.pda} style={props.picked === r.pda ? { background: "#1b2432" } : undefined}>
-          <td>{decodeName(r.account)}</td>
-          <td>{fmt(marketState(r.account).price * 100)}%</td>
-          <td>
-            <button onClick={() => props.onPick(r)}>Select</button>{" "}
-            <button disabled={!!props.busy} onClick={() => props.onBuy(r, "usdcToYes")}>Buy YES $5</button>{" "}
-            <button disabled={!!props.busy} onClick={() => props.onBuy(r, "usdcToNo")}>Buy NO $5</button>
-          </td>
-        </tr>))}</tbody></table>
-      {props.busy && <p className="small">{props.busy}</p>}
-    </section>
+    <header className="top"><div className="topin">
+      <div className="logo"><span className="logoMark">1M</span> OneMargin</div>
+      <nav className="links">
+        <a href="#markets">Markets</a><a href="#vault">Vault</a><a href="#perp">Perp</a><a href="#health">Health</a><a href="#how">How it works</a>
+      </nav>
+      <div className="ticker">
+        <span className="pill"><span className="dot" /> SOL {p.mark ? `$${fmt(p.mark)}` : "…"}</span>
+        <span className="pill badge">Solana Devnet</span>
+        <span className="pill">{p.addr ? short(p.addr) : "wallet…"} · {fmt(p.sol, 3)} SOL · {fmt(p.usdc)} mUSDC · {p.status}</span>
+        <a className="pill" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
+        <a className="pill" href={solscanAcct(TRACTION_MARKET_PDA)} target="_blank" rel="noreferrer">Solscan</a>
+      </div>
+    </div></header>
   );
 }
 
-function VaultSection(props: { yes: number; no: number; yesPrice: number }) {
-  const yv = valueCollateral(props.yes, props.yesPrice);
-  const nv = valueCollateral(props.no, 1 - props.yesPrice);
-  const credit = yv.creditUsd + nv.creditUsd;
+function Hero(p: { mark: number | null; credit: number; seeded: number }) {
   return (
-    <section>
-      <h2>2 · Vault — prediction tokens → margin credit</h2>
-      <p>YES tokens: {fmt(props.yes, 4)} × ${fmt(props.yesPrice, 4)} = ${fmt(yv.grossUsd)} gross → <b>${fmt(yv.creditUsd)}</b> credit (30% haircut)</p>
-      <p>NO tokens: {fmt(props.no, 4)} × ${fmt(1 - props.yesPrice, 4)} = ${fmt(nv.grossUsd)} gross → <b>${fmt(nv.creditUsd)}</b> credit</p>
-      <p><b>Total margin credit: ${fmt(credit)}</b> <span className="small">(demo vault: tokens stay in your burner wallet; production vault is an SPL vault account — see README)</span></p>
-    </section>
+    <div className="hero">
+      <span className="pill badge">Solana Perps × Prediction Markets Hackathon</span>
+      <h1>Your prediction position<br /><span className="grad">is your perp margin.</span></h1>
+      <p className="lede">Deposit pm-AMM YES/NO tokens, get margin credit at live AMM price minus haircut, and preview a Phoenix perp — without selling your prediction trade. One combined health factor. Keeper sells prediction collateral first.</p>
+      <div className="row">
+        <a href="#markets"><button>Start trading →</button></a>
+        <a href="#how"><button className="ghost">How it works</button></a>
+        <a href={REPO_URL} target="_blank" rel="noreferrer"><button className="ghost">View code</button></a>
+      </div>
+      <div className="stats">
+        <div className="stat"><div className="k">Phoenix SOL mark (live)</div><div className="v">{p.mark ? `$${fmt(p.mark)}` : "—"}</div><div className="small">via Phoenix REST candles</div></div>
+        <div className="stat"><div className="k">Your margin credit</div><div className="v">${fmt(p.credit)}</div><div className="small">from vaulted YES/NO below</div></div>
+        <div className="stat"><div className="k">Seeded markets live</div><div className="v">{p.seeded}</div><div className="small">Dec 8 traction + 1h demo</div></div>
+        <div className="stat"><div className="k">Verified proof (devnet)</div><div className="v">$50 → $16.55</div><div className="small">118.21 YES at 20% → credit → 10x preview</div></div>
+      </div>
+    </div>
   );
 }
 
-function PerpSection(props: { credit: number; mark: number | null }) {
-  const [lev, setLev] = useState(10);
-  if (!props.mark) return <section><h2>3 · Perp preview</h2><p>Loading Phoenix SOL mark…</p></section>;
-  const p = perpPreview(props.credit, props.mark, lev);
-  return (
-    <section>
-      <h2>3 · Perp preview — Phoenix SOL mark ${fmt(props.mark)}</h2>
-      <label>Leverage <select value={lev} onChange={(e) => setLev(Number(e.target.value))}>{[5, 10, 20].map((l) => <option key={l} value={l}>{l}x</option>)}</select></label>
-      <p>Margin credit ${fmt(props.credit)} → notional <b>${fmt(p.notionalUsd)}</b> ({fmt(p.sizeSol, 4)} SOL)</p>
-      <p>Liquidation (preview est.): long ${fmt(p.liqLong)} · short ${fmt(p.liqShort)}</p>
-      <p className="small">Unsigned preview only — Phoenix mainnet does not accept vault credit without integration (see README honest limits).</p>
-    </section>
-  );
+function Toasts(p: { toasts: Toast[] }) {
+  return <div className="toastWrap">{p.toasts.map((t) => (
+    <div key={t.id} className={`toast${t.err ? " err" : ""}`}>{t.text} {t.tx && <a href={solscanTx(t.tx)} target="_blank" rel="noreferrer">View tx ↗</a>}</div>
+  ))}</div>;
 }
 
-function HealthSection(props: { credit: number; mark: number | null }) {
-  if (!props.mark || props.credit <= 0) return <section><h2>4 · Combined health + keeper</h2><p>Buy YES/NO above to see health simulation.</p></section>;
-  const rows = [-10, -5, 0, 5, 10].map((mv) => simulateHealth(props.credit, props.mark!, 10, mv, "long"));
+function MarketsSection(p: {
+  rows: MarketRow[]; loading: boolean; err: string; picked: string; busy: string;
+  amount: number; setAmount: (n: number) => void; custom: string; setCustom: (s: string) => void;
+  onPick: (r: MarketRow) => void; onTrade: (r: MarketRow, d: SwapDirection) => void; onRefresh: () => void;
+  quote: string;
+}) {
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<"seeded" | "price" | "expiry">("seeded");
+  const rows = useMemo(() => {
+    let r = p.rows.filter((x) => decodeName(x.account).toLowerCase().includes(q.toLowerCase()));
+    if (sort === "price") r = [...r].sort((a, b) => marketState(b.account).price - marketState(a.account).price);
+    if (sort === "expiry") r = [...r].sort((a, b) => a.account.endTs.toNumber() - b.account.endTs.toNumber());
+    return r;
+  }, [p.rows, q, sort]);
+  const amt = p.custom ? Number(p.custom) || 0 : p.amount;
   return (
-    <section>
-      <h2>4 · Combined health + keeper (10x long)</h2>
-      <table><thead><tr><th>SOL move</th><th>Mark</th><th>uPnL</th><th>Health</th><th>Keeper</th></tr></thead>
-      <tbody>{rows.map((r) => (
-        <tr key={r.movePct}><td>{r.movePct}%</td><td>${fmt(r.markAfter)}</td><td>${fmt(r.uPnlUsd)}</td>
-        <td className={r.healthFactor < 1 ? "bad" : r.healthFactor < 1.5 ? "warn" : "good"}>{fmt(r.healthFactor)}</td><td>{r.keeperAction}</td></tr>))}
+    <section className="card" id="markets">
+      <div className="between"><h2>Markets — pm-AMM devnet</h2><button className="ghost" onClick={p.onRefresh} disabled={p.loading}>{p.loading ? "Refreshing…" : "↻ Refresh"}</button></div>
+      <p className="small">Burner wallet auto-funds with free devnet mUSDC. Pick a market, set an amount, preview the exact quote, then trade. YES price bar shows YES vs NO.</p>
+      <div className="row" style={{ margin: "10px 0" }}>
+        <input placeholder="Search markets…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="seeded">Seeded first</option><option value="price">Sort: YES price</option><option value="expiry">Sort: expiry</option>
+        </select>
+        {[5, 10, 25, 50].map((n) => <button key={n} className={`chip${!p.custom && p.amount === n ? " on" : ""}`} onClick={() => { p.setAmount(n); p.setCustom(""); }}>${n}</button>)}
+        <input placeholder="Custom $" value={p.custom} onChange={(e) => p.setCustom(e.target.value.replace(/[^0-9.]/g, ""))} style={{ width: 110 }} />
+        <span className="pill">Trade size: ${fmt(amt)}</span>
+      </div>
+      {p.quote && <div className="card" style={{ background: "#0a0f1c", padding: 12 }}><b>Quote preview:</b> <span className="small">{p.quote}</span></div>}
+      {p.err && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
+      {p.loading && rows.length === 0 ? <><div className="skel" /><div className="skel" /><div className="skel" /></> : null}
+      {!p.loading && rows.length === 0 && <p className="small">No live markets match. <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
+      <table><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Trade</th></tr></thead><tbody>
+        {rows.map((r) => { const y = marketState(r.account).price * 100; return (
+          <tr key={r.pda} className={p.picked === r.pda ? "sel" : undefined}>
+            <td><b>{decodeName(r.account)}</b><br /><span className="small">{SEEDED_MARKET_PDAS.includes(r.pda) ? "★ Seeded · " : ""}<a href={solscanAcct(r.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
+            <td style={{ minWidth: 150 }}><div className="bar"><div className="y" style={{ width: `${y}%` }} /><div className="n" style={{ width: `${100 - y}%` }} /></div><span className="small">YES {fmt(y)}% · NO {fmt(100 - y)}%</span></td>
+            <td>{countdown(r.account.endTs.toNumber())}</td>
+            <td><div className="row">
+              <button className="ghost" onClick={() => p.onPick(r)}>Select</button>
+              <button className="green" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToYes")}>Buy YES</button>
+              <button className="red" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToNo")}>Buy NO</button>
+              <button className="ghost" disabled={!!p.busy} onClick={() => p.onTrade(r, "yesToUsdc")}>Sell YES</button>
+              <button className="ghost" disabled={!!p.busy} onClick={() => p.onTrade(r, "noToUsdc")}>Sell NO</button>
+            </div></td>
+          </tr>); })}
       </tbody></table>
+      {p.busy && <p className="small">{p.busy}</p>}
+    </section>
+  );
+}
+
+function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: number; setHaircut: (n: number) => void; toast: (t: string) => void }) {
+  const [deposited, setDeposited] = useState(true);
+  const yv = valueCollateral(p.yes, p.yesPrice), nv = valueCollateral(p.no, 1 - p.yesPrice);
+  const credit = deposited ? (yv.grossUsd + nv.grossUsd) * (1 - p.haircut) : 0;
+  const copy = (a: string, label: string) => { navigator.clipboard?.writeText(a); p.toast(`${label} copied`); };
+  return (
+    <section className="card" id="vault">
+      <div className="between"><h2>Vault — collateral → margin credit</h2>
+        <button className={deposited ? "green" : "ghost"} onClick={() => setDeposited(!deposited)}>{deposited ? "● Deposited (demo)" : "Withdrawn — tap to deposit"}</button></div>
+      <p className="small">Demo vault: tokens stay in your burner wallet and are valued live. Production vault is an SPL vault account (proof: YES transferred to vault on devnet — see README).</p>
+      <label className="small">Haircut: {Math.round(p.haircut * 100)}% (10–50%)</label>
+      <input type="range" min={10} max={50} value={Math.round(p.haircut * 100)} onChange={(e) => p.setHaircut(Number(e.target.value) / 100)} />
+      <div className="kv" style={{ marginTop: 10 }}>
+        <span>YES {fmt(p.yes, 4)} × ${fmt(p.yesPrice, 4)}</span><span>${fmt(yv.grossUsd)} gross</span>
+        <span>NO {fmt(p.no, 4)} × ${fmt(1 - p.yesPrice, 4)}</span><span>${fmt(nv.grossUsd)} gross</span>
+        <span><b>Margin credit</b></span><span><b>${fmt(credit)}</b></span>
+        <span>Max credit (10% haircut)</span><span>${fmt((yv.grossUsd + nv.grossUsd) * 0.9)}</span>
+      </div>
+      <div className="bar" style={{ marginTop: 12 }}><div className="y" style={{ width: `${yv.grossUsd + nv.grossUsd > 0 ? (yv.grossUsd / (yv.grossUsd + nv.grossUsd)) * 100 : 50}%` }} /><div className="n" style={{ width: `${yv.grossUsd + nv.grossUsd > 0 ? (nv.grossUsd / (yv.grossUsd + nv.grossUsd)) * 100 : 50}%` }} /></div>
+      <p className="small">Collateral mix: YES vs NO gross value.</p>
+      <div className="row">
+        <button className="ghost" onClick={() => copy(VAULT_ADDR, "Vault address")}>Copy vault address</button>
+        <button className="ghost" onClick={() => copy(BUILDER_ADDR, "Builder address")}>Copy builder address</button>
+        <a href={solscanAcct(VAULT_ADDR)} target="_blank" rel="noreferrer"><button className="ghost">Vault on Solscan ↗</button></a>
+      </div>
+    </section>
+  );
+}
+
+function PerpSection(p: { credit: number; mark: number | null; markErr: string; reloadMark: () => void; toast: (t: string) => void }) {
+  const [lev, setLev] = useState(10);
+  const [side, setSide] = useState<"long" | "short">("long");
+  const [sizePct, setSizePct] = useState(100);
+  const [open, setOpen] = useState(false);
+  if (!p.mark) return <section className="card" id="perp"><h2>Perp preview — Phoenix SOL</h2><p>Loading Phoenix SOL mark… {p.markErr && <span className="bad">{p.markErr}</span>}</p><button className="ghost" onClick={p.reloadMark}>Retry mark</button></section>;
+  const used = p.credit * (sizePct / 100);
+  const prev = perpPreview(used, p.mark, lev);
+  const liq = side === "long" ? prev.liqLong : prev.liqShort;
+  const fundingDay = prev.notionalUsd * 0.0001 * 24;
+  return (
+    <section className="card" id="perp">
+      <h2>Perp preview — Phoenix SOL ${fmt(p.mark)}</h2>
+      <div className="row">
+        <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
+        <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button>
+        {[5, 10, 20].map((l) => <button key={l} className={`chip${lev === l ? " on" : ""}`} onClick={() => setLev(l)}>{l}x</button>)}
+        {[25, 50, 75, 100].map((s) => <button key={s} className={`chip${sizePct === s ? " on" : ""}`} onClick={() => setSizePct(s)}>{s === 100 ? "Max" : `${s}%`}</button>)}
+      </div>
+      <label className="small">Leverage: {lev}x (1–20x)</label>
+      <input type="range" min={1} max={20} value={lev} onChange={(e) => setLev(Number(e.target.value))} />
+      <div className="kv" style={{ marginTop: 10 }}>
+        <span>Margin used</span><span>${fmt(used)} of ${fmt(p.credit)}</span>
+        <span>Entry (mark)</span><span>${fmt(p.mark)}</span>
+        <span>Notional / size</span><span>${fmt(prev.notionalUsd)} · {fmt(prev.sizeSol, 4)} SOL</span>
+        <span>Liquidation ({side}, est.)</span><span>${fmt(liq)}</span>
+        <span>Funding est. (1bp/h)</span><span>~${fmt(fundingDay)}/day</span>
+      </div>
+      <table><thead><tr><th>SOL move</th><th>-20%</th><th>-10%</th><th>-5%</th><th>+5%</th><th>+10%</th><th>+20%</th></tr></thead>
+      <tbody><tr><td>uPnL ({side})</td>{[-20, -10, -5, 5, 10, 20].map((m) => { const v = prev.notionalUsd * (m / 100) * (side === "long" ? 1 : -1); return <td key={m} className={v >= 0 ? "good" : "bad"}>${fmt(v)}</td>; })}</tr></tbody></table>
+      <div className="row" style={{ marginTop: 12 }}>
+        {!open ? <button onClick={() => { setOpen(true); p.toast(`Preview ${side} opened: $${fmt(prev.notionalUsd)} at ${lev}x (unsigned)`); }}>Open preview position</button>
+          : <button className="red" onClick={() => { setOpen(false); p.toast("Preview position closed"); }}>Close preview position</button>}
+        {open && <span className="pill badge">Preview {side} · ${fmt(prev.notionalUsd)} · {lev}x</span>}
+      </div>
+      <p className="small warn">Unsigned preview only — Phoenix mainnet does not accept vault credit without integration. Liquidation is an estimate (0.5% maintenance assumption).</p>
+    </section>
+  );
+}
+
+function HealthSection(p: { credit: number; mark: number | null }) {
+  const [move, setMove] = useState(-10);
+  const [side, setSide] = useState<"long" | "short">("long");
+  const [lev] = useState(10);
+  if (!p.mark || p.credit <= 0) return <section className="card" id="health"><h2>Combined health + keeper</h2><p className="small">Buy YES/NO above to unlock the health simulator.</p></section>;
+  const cur = simulateHealth(p.credit, p.mark, lev, move, side);
+  const pct = Math.min(100, Math.max(0, (cur.healthFactor / 3) * 100));
+  const color = cur.healthFactor < 1 ? "var(--red)" : cur.healthFactor < 1.5 ? "var(--amber)" : "var(--green)";
+  const rows = [-20, -10, -5, 0, 5, 10, 20].map((m) => simulateHealth(p.credit, p.mark!, lev, m, side));
+  return (
+    <section className="card" id="health">
+      <h2>Combined health + keeper ({lev}x {side})</h2>
+      <div className="row">
+        <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
+        <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button>
+        <button className="red" onClick={() => setMove(-10)}>Simulate crash −10%</button>
+        <button className="ghost" onClick={() => setMove(10)}>Simulate pump +10%</button>
+        <button className="ghost" onClick={() => setMove(0)}>Reset 0%</button>
+      </div>
+      <label className="small">SOL move: {move}% (−20%…+20%)</label>
+      <input type="range" min={-20} max={20} value={move} onChange={(e) => setMove(Number(e.target.value))} />
+      <div className="meter"><div style={{ width: `${pct}%`, background: color }} /></div>
+      <p>Health factor <b style={{ color }}>{fmt(cur.healthFactor)}</b> · mark ${fmt(cur.markAfter)} · uPnL <span className={cur.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(cur.uPnlUsd)}</span><br /><span className="small">{cur.keeperAction}</span></p>
+      <table><thead><tr><th>Move</th><th>Mark</th><th>uPnL</th><th>Health</th><th>Keeper</th></tr></thead><tbody>
+        {rows.map((r) => <tr key={r.movePct}><td>{r.movePct}%</td><td>${fmt(r.markAfter)}</td><td className={r.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(r.uPnlUsd)}</td><td>{fmt(r.healthFactor)}</td><td className="small">{r.keeperAction}</td></tr>)}
+      </tbody></table>
+    </section>
+  );
+}
+
+function ActivitySection(p: { items: Activity[]; clear: () => void }) {
+  return (
+    <section className="card"><div className="between"><h2>Activity</h2><button className="ghost" onClick={p.clear} disabled={!p.items.length}>Clear history</button></div>
+      {p.items.length === 0 ? <p className="small">No trades yet this session. Your buys/sells will appear here with Solscan links.</p> :
+        <table><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
+          {p.items.map((a, i) => <tr key={i}><td>{a.time}</td><td>{a.market}</td><td>{a.side}</td><td>{a.amount}</td><td>{a.tx ? <a href={solscanTx(a.tx)} target="_blank" rel="noreferrer">View ↗</a> : "—"}</td></tr>)}
+        </tbody></table>}
+    </section>
+  );
+}
+
+function ShareSection(p: { toast: (t: string) => void }) {
+  const copyText = "Your prediction position can't margin a perp. OneMargin fixes that. $50 → $16.55 credit → 10x preview. Live on Solana devnet, $0 to try:";
+  const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(copyText)}&url=${encodeURIComponent(DEMO_URL)}`;
+  const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(DEMO_URL)}&text=${encodeURIComponent(copyText)}`;
+  const copy = () => { navigator.clipboard?.writeText(DEMO_URL); p.toast("Demo link copied"); };
+  return (
+    <section className="card"><h2>Share the demo</h2>
+      <p className="small">Share buttons only — nothing is posted for you. Review the draft copy before posting.</p>
+      <div className="row">
+        <button className="ghost" onClick={copy}>Copy demo link</button>
+        <a href={xUrl} target="_blank" rel="noreferrer"><button>Share on X ↗</button></a>
+        <a href={tgUrl} target="_blank" rel="noreferrer"><button className="ghost">Share on Telegram ↗</button></a>
+        <a href={solscanAcct(TRACTION_MARKET_PDA)} target="_blank" rel="noreferrer"><button className="ghost">Dec 8 market ↗</button></a>
+      </div>
+    </section>
+  );
+}
+
+function HowSection() {
+  return (
+    <section className="card" id="how"><h2>How it works</h2>
+      <div className="grid3">
+        <div><h3>1 · Buy YES/NO</h3><p className="small">Trade binary outcome tokens on PREDICT pm-AMM (devnet mUSDC, burner wallet). 1 winning token = 1 USDC at settlement.</p></div>
+        <div><h3>2 · Vault → credit</h3><p className="small">Outcome tokens are standard SPL tokens. The vault values them at the live AMM price minus a haircut and issues margin credit.</p></div>
+        <div><h3>3 · Perp + keeper</h3><p className="small">Preview a Phoenix perp against that credit under one health factor. If health drops, the keeper sells prediction collateral first.</p></div>
+      </div>
+      <h3>Honest limits</h3>
+      <p className="small">Devnet only, $0 mainnet spend. Perp leg is an unsigned preview — Phoenix mainnet acceptance of vault credit needs a Phoenix integration. Demo vault values tokens in-wallet; production vault is an SPL vault account (transfer proven on devnet). Liquidation prices are estimates. Demo market PDA: <code>{DEMO_MARKET_PDA}</code></p>
     </section>
   );
 }
 
 export default function Page() {
   const { client, connection, publicKey, balances, status, error, refresh } = useBurnerWallet({ storageKey: "onemargin" });
-  const { markets, loading, load } = useMarkets(client);
-  const mark = usePhoenixMark();
+  const { markets, loading, err, load } = useMarkets(client);
+  const { mark, err: markErr, reload: reloadMark } = usePhoenixMark();
   const [picked, setPicked] = useState<MarketRow | null>(null);
   const [pos, setPos] = useState({ yes: 0, no: 0 });
   const [busy, setBusy] = useState("");
+  const [amount, setAmount] = useState(5);
+  const [custom, setCustom] = useState("");
+  const [haircut, setHaircut] = useState(0.3);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const [activity, setActivity] = useState<Activity[]>([]);
+  const toast = useCallback((text: string, tx?: string, isErr?: boolean) => {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t.slice(-3), { id, text, tx, err: isErr }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 9000);
+  }, []);
   const yesPrice = picked ? marketState(picked.account).price : 0.5;
-  const credit = valueCollateral(pos.yes, yesPrice).creditUsd + valueCollateral(pos.no, 1 - yesPrice).creditUsd;
+  const gross = valueCollateral(pos.yes, yesPrice).grossUsd + valueCollateral(pos.no, 1 - yesPrice).grossUsd;
+  const credit = gross * (1 - haircut);
+  const amtUsd = custom ? Number(custom) || 0 : amount;
 
   const readPos = useCallback(async (r: MarketRow) => {
     if (!publicKey) return;
@@ -139,28 +334,61 @@ export default function Page() {
     setPos({ yes: await bal(r.account.yesMint), no: await bal(r.account.noMint) });
   }, [connection, publicKey]);
 
+  useEffect(() => { if (!picked && markets.length) { setPicked(markets[0]); readPos(markets[0]); } }, [markets, picked, readPos]);
   const onPick = (r: MarketRow) => { setPicked(r); readPos(r); };
-  const onBuy = async (r: MarketRow, dir: "usdcToYes" | "usdcToNo") => {
-    if (!client) return;
-    setBusy(`Buying ${dir === "usdcToYes" ? "YES" : "NO"}…`);
+
+  const quoteText = useMemo(() => {
+    if (!picked || amtUsd <= 0) return "";
     try {
-      const q = quoteSwap(r.account, dir, 5_000_000);
-      await client.send.swap(new PublicKey(r.pda), dir, 5_000_000, minOutput(q));
-      await refresh(); await load(); setPicked(r); await readPos(r); setBusy("Done.");
-    } catch (e) { setBusy(`Failed: ${String(e)}`); }
+      const raw = Math.round(amtUsd * 1_000_000);
+      const q1 = quoteSwap(picked.account, "usdcToYes", raw);
+      const q2 = quoteSwap(picked.account, "usdcToNo", raw);
+      const f = (q: typeof q1, unit: string) => `${fmt(q.out / 1_000_000, 4)} ${unit} · fee $${fmt(q.fee / 1_000_000)} · avg $${fmt(q.avgPrice, 4)}`;
+      return `Buy YES $${fmt(amtUsd)} → ${f(q1, "YES")} | Buy NO $${fmt(amtUsd)} → ${f(q2, "NO")} | Sell uses token amount = $ amount in tokens.`;
+    } catch { return "Quote unavailable for this size."; }
+  }, [picked, amtUsd]);
+
+  const onTrade = async (r: MarketRow, dir: SwapDirection) => {
+    if (!client || amtUsd <= 0) { toast("Set a trade amount first", undefined, true); return; }
+    const label = { usdcToYes: "Buy YES", usdcToNo: "Buy NO", yesToUsdc: "Sell YES", noToUsdc: "Sell NO", yesToNo: "YES→NO", noToYes: "NO→YES" }[dir];
+    setBusy(`${label} $${fmt(amtUsd)}…`);
+    try {
+      const raw = Math.round(amtUsd * 1_000_000);
+      const q = quoteSwap(r.account, dir, raw);
+      const res = await client.send.swap(new PublicKey(r.pda), dir, raw, minOutput(q)) as { signature?: string };
+      const sig = res?.signature;
+      toast(`${label} done on ${decodeName(r.account)}`, sig);
+      setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: decodeName(r.account), side: label, amount: `$${fmt(amtUsd)}`, tx: sig }, ...a]);
+      await refresh(); await load(); setPicked(r); await readPos(r);
+    } catch (e) { toast(`${label} failed: ${String(e).slice(0, 140)}`, undefined, true); }
+    finally { setBusy(""); }
   };
 
   return (
-    <main>
-      <h1>OneMargin</h1>
-      <p>Use pm-AMM prediction positions as Phoenix perp margin — without selling them. Demo: <b>$50 YES → margin credit → leveraged SOL long, prediction position intact.</b></p>
-      <p className="small">Wallet: {publicKey?.toBase58() ?? "…"} · Status: {status} · {balances ? `${fmt(balances.sol, 3)} SOL · ${fmt(balances.usdc)} mUSDC` : ""} {error && <span className="bad">{error}</span>}</p>
-      {loading && <p>Loading markets…</p>}
-      <MarketsSection rows={markets} onPick={onPick} picked={picked?.pda ?? ""} onBuy={onBuy} busy={busy} />
-      <VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} />
-      <PerpSection credit={credit} mark={mark} />
-      <HealthSection credit={credit} mark={mark} />
-      <p className="small">Devnet only. Program GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y · mUSDC 3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ</p>
-    </main>
+    <>
+      <Header mark={mark} addr={publicKey?.toBase58() ?? ""} sol={balances?.sol ?? 0} usdc={balances?.usdc ?? 0} status={status} />
+      <div className="wrap">
+        <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
+        {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
+        <MarketsSection rows={markets} loading={loading} err={err} picked={picked?.pda ?? ""} busy={busy}
+          amount={amount} setAmount={setAmount} custom={custom} setCustom={setCustom}
+          onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} />
+        <div className="grid2">
+          <VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut} toast={(t) => toast(t)} />
+          <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={(t) => toast(t)} />
+        </div>
+        <HealthSection credit={credit} mark={mark} />
+        <div className="grid2">
+          <ActivitySection items={activity} clear={() => setActivity([])} />
+          <ShareSection toast={(t) => toast(t)} />
+        </div>
+        <HowSection />
+        <footer>
+          OneMargin · Solana devnet only · pm-AMM program <code>GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y</code> · mUSDC <code>3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ</code><br />
+          <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub repo</a> · <a href={solscanAcct(TRACTION_MARKET_PDA)} target="_blank" rel="noreferrer">Dec 8 traction market</a> · Built for Solana Perps &amp; Prediction Markets Hackathon (closes Dec 8, 22:00 WAT).
+        </footer>
+      </div>
+      <Toasts toasts={toasts} />
+    </>
   );
 }

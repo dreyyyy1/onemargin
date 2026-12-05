@@ -5,10 +5,10 @@
  * in the goal workspace); empty string = not seeded yet.
  */
 export const DEMO_MARKET_PDA =
-  process.env.NEXT_PUBLIC_DEMO_MARKET_PDA ?? "6mp3ZFTpQuZtU5635kR5bxCYZA6YDDcUn5Uxzmdob984";
+  process.env.NEXT_PUBLIC_DEMO_MARKET_PDA ?? "778kvXMssvwppDW4ZuLfGTGYktYq8qbTomc2xDPG5hHN";
 export const TRACTION_MARKET_PDA =
   process.env.NEXT_PUBLIC_TRACTION_MARKET_PDA ?? "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep";
 export const SEEDED_MARKET_PDAS: string[] = [TRACTION_MARKET_PDA, DEMO_MARKET_PDA].filter(Boolean);
-export const DEMO_MARKET_NAME = process.env.NEXT_PUBLIC_DEMO_MARKET_NAME ?? "Will SOL be above $54 in 1 hour?";
+export const DEMO_MARKET_NAME = process.env.NEXT_PUBLIC_DEMO_MARKET_NAME ?? "Will SOL be above $55 in 1 hour?";
 export const TRACTION_MARKET_NAME =
   process.env.NEXT_PUBLIC_TRACTION_MARKET_NAME ?? "Will SOL be above $54 on Dec 8?";
