@@ -12,3 +12,5 @@ builder-wallet.json
 .DS_Store
 
 !.env.example
+.vercel
+out/

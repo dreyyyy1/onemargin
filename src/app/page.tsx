@@ -15,7 +15,21 @@ function usePhoenixMark() {
   const [mark, setMark] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
-    const load = () => fetch("/api/phoenix").then((r) => r.json()).then((d) => { if (live && d.mark) setMark(d.mark); }).catch(() => {});
+    // Primary: /api/phoenix proxy (Vercel/server). Fallback: direct Phoenix REST
+    // (verified CORS access-control-allow-origin: * 2026-12-05) for static hosting.
+    const load = async () => {
+      try {
+        const d = await fetch("/api/phoenix").then((r) => r.json());
+        if (live && d.mark) { setMark(d.mark); return; }
+        throw new Error("no mark from proxy");
+      } catch {
+        try {
+          const candles = await fetch("https://perp-api.phoenix.trade/v1/candles/SOL?timeframe=1m").then((r) => r.json());
+          const last = candles[candles.length - 1];
+          if (live && last?.markClose) setMark(last.markClose);
+        } catch { /* keep last mark */ }
+      }
+    };
     load();
     const t = setInterval(load, 20000); // poll ≥15s per pm-AMM kit guidance
     return () => { live = false; clearInterval(t); };
