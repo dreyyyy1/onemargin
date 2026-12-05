@@ -47,7 +47,7 @@ Judges: open the deployed URL — a burner wallet is created and funded automati
 5. Health section: simulate −10% SOL → keeper sells prediction collateral first.
 
 ## Honest limits
-- **Phoenix mainnet will not accept vault credit without a Phoenix integration.** The perp leg is an *unsigned preview* (same pattern STRIKE uses for Phoenix Flight previews), not a filled mainnet position.
+- **Phoenix mainnet will not accept vault credit without a Phoenix integration.** The perp leg is an *unsigned preview*, not a filled mainnet position.
 - The demo vault values tokens in the user's burner wallet; the production design is a dedicated SPL vault account with a keeper program. The proof script (`hidden_files/proof.cjs` in the goal workspace) verifies YES tokens are standard SPL tokens transferable to a vault wallet.
 - Liquidation prices are preview estimates (0.5% maintenance assumption), not Phoenix's exact margin engine.
 - Devnet only. No mainnet funds, no mainnet keys. Burner keys live in `localStorage` — never use this pattern with real funds.
