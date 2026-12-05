@@ -36,9 +36,9 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://dreyyyy1.githu
    Show: demo URL + repo link on screen. End card with both links.
 
 ## Recording checklist
-- [ ] Fresh 1h demo market seeded <30 min before recording; config PDA matches
-- [ ] App build passes; Phoenix mark renders (not error state)
-- [ ] Burner funded; $5 YES buy works end-to-end once before recording
-- [ ] Say the unsigned-preview limit in shot 5 (do not skip)
-- [ ] No mainnet keys/funds anywhere on screen; devnet only
-- [ ] Export 720p+; upload; add video link to hackathon submission before Tue 2026-12-08 22:00 WAT
+- [x] Fresh 1h demo market seeded <30 min before recording; config PDA matches ("Will SOL be above $56 in 1 hour?" PDA `At4Hx4skP9JHsHYEKvUy97ZxhFCJYpEnDkWS4CoNA3yd`, seeded 2026-12-05, ends 2026-12-05T20:32:44Z)
+- [x] App build passes; Phoenix mark renders (not error state)
+- [x] Burner funded; $5 YES buy works end-to-end once before recording (recording trade tx `2KDCZn4YukunzMvoNe9Lda4UzriR8EsZQDyDBKvFQeXTosSZ4jNHhcQSdn5gLpq7T13qC9rHWcDwzyghq9UUbF6B`)
+- [x] Say the unsigned-preview limit in shot 5 (do not skip) — in narration + burned captions
+- [x] No mainnet keys/funds anywhere on screen; devnet only
+- [x] Export 720p+ (95s, 1280×720, narrated + captioned, goal `files/onemargin-demo.mp4`); [ ] upload; add video link to hackathon submission before Tue 2026-12-08 22:00 WAT

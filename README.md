@@ -30,12 +30,13 @@ npm run dev   # http://localhost:3000
 Judges: open the deployed URL — a burner wallet is created and funded automatically. No wallet install, no devnet setup.
 
 ## Live demo
-- **GitHub Pages (durable):** https://dreyyyy1.github.io/onemargin/ — static export via `.github/workflows/deploy-pages.yml` (Phoenix mark via direct CORS fetch; `access-control-allow-origin: *` verified 2026-12-05). Requires Pages enabled with "GitHub Actions" source in repo settings.
-- **Vercel (server build, /api/phoenix proxy):** temporary deployment https://express-nebula-knxqszj.tmp.now verified 2026-12-05 (homepage + `/api/phoenix` mark $54.47) — temporary deployments expire (~51 min); claim via the Vercel claim link to keep live, or redeploy with `vercel deploy --prod` after login.
+- **Vercel (primary):** https://onemargin.vercel.app — production deploy from `main`, `/api/phoenix` live mark + `/api/sponsor` devnet SOL fee top-up for burner wallets.
+- **GitHub Pages (backup):** https://dreyyyy1.github.io/onemargin/ — static export on the `gh-pages` branch (Phoenix mark via direct CORS fetch).
+- **Demo video:** recorded 2026-12-05 (95s, 720p, narrated + captioned) — upload link TBD (added to the hackathon submission).
 
 ## Seeded markets (devnet, builder-seeded 2026-12-05)
 - **Traction:** "Will SOL be above $54 on Dec 8?" — PDA `78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep`, ends 2026-12-08T21:00:00Z (22:00 WAT), 50 mUSDC seed. Pinned first in the app (`src/lib/config.ts`).
-- **Demo (1h):** "Will SOL be above $54 in 1 hour?" — PDA `6mp3ZFTpQuZtU5635kR5bxCYZA6YDDcUn5Uxzmdob984`, seeded 2026-12-05 at Phoenix mark $54.17, expires 2026-12-05T14:32:42Z. Previous demo PDA `8wwRBx1MxnVf5YneX3TGJ8gk9Ha8z2e7iXNbzGjDJ1ye` expired 2026-12-05T14:15:58Z. Re-seed a fresh 1h market right before recording the demo video (see `DEMO.md`).
+- **Demo (1h):** "Will SOL be above $56 in 1 hour?" — PDA `At4Hx4skP9JHsHYEKvUy97ZxhFCJYpEnDkWS4CoNA3yd`, seeded 2026-12-05 at Phoenix mark $56.05, ends 2026-12-05T20:32:44Z. Demo video recorded against it (recording trade: buy $5 YES, tx `2KDCZn4YukunzMvoNe9Lda4UzriR8EsZQDyDBKvFQeXTosSZ4jNHhcQSdn5gLpq7T13qC9rHWcDwzyghq9UUbF6B`).
 - **Proof (2026-12-05, PASS):** buy $10 YES → 18.48331 YES vaulted → $10.36 gross → $7.25 margin credit at live Phoenix mark $53.84. Full tx list in the goal workspace `hidden_files/proof-2026-12-05.md`.
 
 ## Demo steps
