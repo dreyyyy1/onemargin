@@ -53,7 +53,11 @@ function useMarkets(client: ReturnType<typeof useBurnerWallet>["client"]) {
     if (!client) return;
     setLoading(true); setErr("");
     try {
-      const all = (await client.fetchAllMarkets(443)) as unknown as MarketRow[];
+      // SDK returns { publicKey, account }[] — map to { pda, account }.
+      // (Casting straight to {pda} left pda undefined -> new PublicKey(undefined)
+      // threw "Cannot read properties of undefined (reading '_bn')" on every trade.)
+      const raw = await client.fetchAllMarkets(443);
+      const all: MarketRow[] = raw.map((r) => ({ pda: r.publicKey.toBase58(), account: r.account }));
       const now = Math.floor(Date.now() / 1000);
       const live = all.filter((r) => !r.account.resolved && r.account.endTs.toNumber() > now);
       const seeded = SEEDED_MARKET_PDAS.map((p) => live.find((r) => r.pda === p)).filter(Boolean) as MarketRow[];
@@ -354,13 +358,27 @@ export default function Page() {
     setBusy(`${label} $${fmt(amtUsd)}…`);
     try {
       const raw = Math.round(amtUsd * 1_000_000);
-      const q = quoteSwap(r.account, dir, raw);
-      const res = await client.send.swap(new PublicKey(r.pda), dir, raw, minOutput(q)) as { signature?: string };
+      const marketPk = new PublicKey(r.pda);
+      // Re-fetch the market so the quote uses fresh reserves, not the list snapshot.
+      const fresh = (await client.fetchMarket(marketPk)) ?? r.account;
+      const q = quoteSwap(fresh, dir, raw);
+      const res = await client.send.swap(marketPk, dir, raw, minOutput(q)) as { signature?: string };
       const sig = res?.signature;
       toast(`${label} done on ${decodeName(r.account)}`, sig);
       setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: decodeName(r.account), side: label, amount: `$${fmt(amtUsd)}`, tx: sig }, ...a]);
       await refresh(); await load(); setPicked(r); await readPos(r);
-    } catch (e) { toast(`${label} failed: ${String(e).slice(0, 140)}`, undefined, true); }
+    } catch (e) {
+      console.error(`${label} failed`, e);
+      const msg = String(e);
+      const friendly = msg.includes("SlippageExceeded") || msg.includes("6007")
+        ? "price moved — try again"
+        : msg.includes("insufficient") || msg.includes("0x1")
+          ? "insufficient balance for this size"
+          : msg.includes("fetch") || msg.includes("429")
+            ? "devnet RPC busy — retry in a few seconds"
+            : msg.replace(/^Error:\s*/, "").slice(0, 120);
+      toast(`${label} failed: ${friendly}`, undefined, true);
+    }
     finally { setBusy(""); }
   };
 
