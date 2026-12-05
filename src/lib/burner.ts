@@ -121,12 +121,38 @@ export async function fundBurner(connection: Connection, owner: PublicKey): Prom
 /** Below these, `ensureFunded` asks the faucet for a top-up. */
 export const LOW = { sol: 0.003, usdc: 10 };
 
-/** Fund the wallet if it is low on SOL or mUSDC. */
+/**
+ * Ask the app's sponsor route for a small devnet SOL top-up (fee money).
+ * The pm-AMM faucet can return mUSDC with `sol: 0`, leaving the burner
+ * unable to pay fees. Returns true if the sponsor sent SOL (or the wallet
+ * was already above the threshold). Never throws; on static hosting
+ * (GitHub Pages) /api/sponsor 404s and this returns false.
+ */
+export async function requestSponsor(owner: PublicKey): Promise<boolean> {
+  try {
+    const res = await fetch("/api/sponsor", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ wallet: owner.toBase58() }),
+    });
+    if (!res.ok) return false;
+    const body = await res.json().catch(() => ({}));
+    return body.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Fund the wallet if it is low on SOL or mUSDC (faucet, then sponsor for SOL). */
 export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const before = await getBalances(connection, owner);
   if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null };
   const fund = await fundBurner(connection, owner);
-  return { balances: fund.funded ? await getBalances(connection, owner) : before, fund };
+  let balances = fund.funded ? await getBalances(connection, owner) : before;
+  if (balances.sol < LOW.sol && (await requestSponsor(owner))) {
+    balances = await getBalances(connection, owner);
+  }
+  return { balances, fund };
 }
 
 // ---- signing client -------------------------------------------------------

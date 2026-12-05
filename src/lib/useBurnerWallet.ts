@@ -68,6 +68,22 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
     if (keypair) setBalances(await getBalances(connection, keypair.publicKey));
   }, [connection, keypair]);
 
+  /** Re-run faucet + sponsor funding (e.g. burner has mUSDC but 0 SOL for fees). */
+  const retryFunding = useCallback(async () => {
+    if (!keypair) return;
+    setStatus("funding");
+    const { balances: next, fund } = await ensureFunded(connection, keypair.publicKey);
+    setBalances(next);
+    const empty = next.sol === 0 || next.usdc === 0;
+    if (fund && !fund.funded && empty) {
+      setError(fund.reason);
+      setStatus("error");
+    } else {
+      setError(null);
+      setStatus("ready");
+    }
+  }, [connection, keypair]);
+
   // Keypair.publicKey is a getter that returns a NEW PublicKey on every access:
   // returning it raw would re-run every effect that depends on it on every
   // render (an endless RPC loop). Memoize it on the keypair.
@@ -81,6 +97,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
     status,
     error,
     refresh,
+    retryFunding,
     /** Base58 secret, e.g. for a "copy my wallet" button. */
     exportKey: () => exportBurner(storageKey),
     /** Switch to an exported wallet (e.g. the same user on another device). */

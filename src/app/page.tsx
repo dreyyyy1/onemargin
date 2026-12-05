@@ -309,7 +309,7 @@ function HowSection() {
 }
 
 export default function Page() {
-  const { client, connection, publicKey, balances, status, error, refresh } = useBurnerWallet({ storageKey: "onemargin" });
+  const { client, connection, publicKey, balances, status, error, refresh, retryFunding } = useBurnerWallet({ storageKey: "onemargin" });
   const { markets, loading, err, load } = useMarkets(client);
   const { mark, err: markErr, reload: reloadMark } = usePhoenixMark();
   const [picked, setPicked] = useState<MarketRow | null>(null);
@@ -370,7 +370,9 @@ export default function Page() {
     } catch (e) {
       console.error(`${label} failed`, e);
       const msg = String(e);
-      const friendly = msg.includes("SlippageExceeded") || msg.includes("6007")
+      const friendly = msg.includes("pay transaction fees") || msg.includes("fee-payer") || msg.includes("no record of a prior credit")
+        ? "Burner has no SOL for fees — use Retry funding above."
+        : msg.includes("SlippageExceeded") || msg.includes("6007")
         ? "price moved — try again"
         : msg.includes("insufficient") || msg.includes("0x1")
           ? "insufficient balance for this size"
@@ -388,6 +390,18 @@ export default function Page() {
       <div className="wrap">
         <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
         {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
+        {balances && balances.sol < 0.003 && status !== "funding" && (
+          <section className="card" style={{ borderColor: "#f59e0b" }}>
+            <h3 style={{ marginTop: 0 }}>⚠ Your burner needs devnet SOL for fees</h3>
+            <p className="small">Trades pay a tiny Solana fee in SOL. Your burner has {fmt(balances.sol, 4)} SOL, so trades will fail until it is topped up. Retry funding asks the faucet + sponsor again, or send devnet SOL to your burner address from the Solana faucet.</p>
+            <div className="row">
+              <button onClick={() => { retryFunding(); toast("Retrying funding…"); }}>Retry funding</button>
+              <button className="ghost" onClick={() => { if (publicKey) { navigator.clipboard.writeText(publicKey.toBase58()); toast("Burner address copied"); } }}>Copy burner address</button>
+              <a href="https://faucet.solana.com" target="_blank" rel="noreferrer"><button className="ghost">Solana devnet faucet ↗</button></a>
+            </div>
+            {publicKey && <p className="small">Burner: <code>{publicKey.toBase58()}</code></p>}
+          </section>
+        )}
         <MarketsSection rows={markets} loading={loading} err={err} picked={picked?.pda ?? ""} busy={busy}
           amount={amount} setAmount={setAmount} custom={custom} setCustom={setCustom}
           onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} />
