@@ -259,8 +259,8 @@ function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: n
   const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)";
   const copy = (a: string, label: string) => { navigator.clipboard?.writeText(a); p.toast(`${label} copied`); };
   return (
-    <section className="card" id="vault">
-      <div className="between"><h2>Vault — collateral → margin credit</h2>
+    <div>
+      <div className="between"><h3 style={{ margin: 0 }}>Collateral → margin credit</h3>
         <button className={deposited ? "green" : "ghost"} onClick={() => setDeposited(!deposited)}>{deposited ? "● Deposited (demo)" : "Withdrawn — tap to deposit"}</button></div>
       <p className="small">Demo vault: tokens stay in your burner wallet and are valued live. Production vault is an SPL vault account (proof: YES transferred to vault on devnet — see README).</p>
       <label className="small">Base haircut: {Math.round(p.haircut * 100)}% (10–50%)</label>
@@ -283,26 +283,22 @@ function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: n
         <button className="ghost" onClick={() => copy(BUILDER_ADDR, "Builder address")}>Copy builder address</button>
         <a href={solscanAcct(VAULT_ADDR)} target="_blank" rel="noreferrer"><button className="ghost">Vault on Solscan ↗</button></a>
       </div>
-    </section>
+    </div>
   );
 }
 
-function OpenPositionsPanel(p: {
+function PerpPositionsTab(p: {
   positions: PreviewPosition[]; mark: number | null; credit: number; realizedPnl: number;
   onClose: (id: string) => void; onCloseAll: () => void;
-  pred: { marketName: string; yes: number; no: number; yesPrice: number };
 }) {
   const used = totalMargin(p.positions);
   const available = Math.max(0, p.credit - used);
   const usedPct = p.credit > 0 ? Math.min(100, (used / p.credit) * 100) : 0;
   const totalUp = p.mark ? totalUPnl(p.positions, p.mark) : 0;
-  const yv = valueCollateral(p.pred.yes, p.pred.yesPrice).grossUsd;
-  const nv = valueCollateral(p.pred.no, 1 - p.pred.yesPrice).grossUsd;
-  const hasPred = p.pred.yes > 0 || p.pred.no > 0;
   return (
-    <section className="card" id="positions">
+    <div>
       <div className="between">
-        <h2 style={{ margin: 0 }}>Open positions ({p.positions.length})</h2>
+        <h3 style={{ margin: 0 }}>Open perp positions ({p.positions.length})</h3>
         <div className="row">
           <span className="pill">uPnL <span className={totalUp >= 0 ? "good" : "bad"}>${fmt(totalUp)}</span></span>
           <span className="pill">Realized <span className={p.realizedPnl >= 0 ? "good" : "bad"}>${fmt(p.realizedPnl)}</span></span>
@@ -311,9 +307,8 @@ function OpenPositionsPanel(p: {
       </div>
       <p className="small" style={{ margin: "8px 0 0" }}>Credit ${fmt(p.credit)} · Used ${fmt(used)} · Available ${fmt(available)}</p>
       <div className="meter" style={{ margin: "6px 0 4px" }}><div style={{ width: `${usedPct}%`, background: usedPct > 85 ? "var(--red)" : usedPct > 60 ? "var(--amber)" : "var(--green)" }} /></div>
-      {hasPred && <p className="small" style={{ margin: "6px 0 0" }}>Prediction holdings ({p.pred.marketName}): YES {fmt(p.pred.yes, 4)} (${fmt(yv)}) · NO {fmt(p.pred.no, 4)} (${fmt(nv)})</p>}
       {p.positions.length === 0 ? (
-        <p className="small" style={{ marginTop: 12 }}>No open positions yet — <a href="#perp">open one below ↓</a></p>
+        <p className="small" style={{ marginTop: 12 }}>No open perp positions yet — <a href="#perp">open one below ↓</a></p>
       ) : (
         <div className="tableScroll"><table><thead><tr><th>Side</th><th>Size</th><th>Entry → Mark</th><th>PnL</th><th>Liq. price</th><th /></tr></thead><tbody>
           {p.positions.map((pos) => { const pnl = p.mark ? positionPnl(pos, p.mark) : 0; return (
@@ -327,6 +322,68 @@ function OpenPositionsPanel(p: {
             </tr>); })}
         </tbody></table></div>
       )}
+    </div>
+  );
+}
+
+type PredHolding = { row: MarketRow; yes: number; no: number };
+
+function PredictionPositionsTab(p: { holdings: PredHolding[]; baseHaircut: number }) {
+  if (p.holdings.length === 0) return <p className="small">No prediction positions yet — <a href="#markets">buy YES/NO in Markets below ↓</a></p>;
+  const total = p.holdings.reduce((a, h) => a + valueCollateral(h.yes, marketState(h.row.account).price).grossUsd + valueCollateral(h.no, 1 - marketState(h.row.account).price).grossUsd, 0);
+  return (
+    <div>
+      <p className="small" style={{ margin: "0 0 8px" }}>{p.holdings.length} market(s) held · total value <b>${fmt(total)}</b> — this is the collateral behind your margin credit (see Credit vault tab).</p>
+      <div className="tableScroll"><table><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Value</th><th>Ends in</th><th>Haircut</th></tr></thead><tbody>
+        {p.holdings.map((h) => { const yp = marketState(h.row.account).price; const yv = valueCollateral(h.yes, yp).grossUsd; const nv = valueCollateral(h.no, 1 - yp).grossUsd; const sLeft = Math.max(0, h.row.account.endTs.toNumber() - Math.floor(Date.now() / 1000)); const eff = Math.round(effectiveHaircut(p.baseHaircut, sLeft) * 100); const bucket = expiryBucket(sLeft); const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)"; return (
+          <tr key={h.row.pda}>
+            <td><b>{decodeName(h.row.account)}</b><br /><span className="small">YES {fmt(yp * 100)}% · <a href={solscanAcct(h.row.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
+            <td>{h.yes > 0 ? <>{fmt(h.yes, 4)}<br /><span className="small">${fmt(yv)}</span></> : "—"}</td>
+            <td>{h.no > 0 ? <>{fmt(h.no, 4)}<br /><span className="small">${fmt(nv)}</span></> : "—"}</td>
+            <td><b>${fmt(yv + nv)}</b></td>
+            <td>{countdown(h.row.account.endTs.toNumber())}</td>
+            <td><span className="pill" style={{ color: bColor, borderColor: bColor }} title="Effective haircut incl. expiry add-on">{eff}%</span></td>
+          </tr>); })}
+      </tbody></table></div>
+    </div>
+  );
+}
+
+type PosTab = "pred" | "perp" | "vault";
+
+function PositionsTabs(p: {
+  holdings: PredHolding[]; baseHaircut: number;
+  positions: PreviewPosition[]; mark: number | null; credit: number; realizedPnl: number;
+  onClose: (id: string) => void; onCloseAll: () => void;
+  vault: React.ReactNode;
+}) {
+  const [tab, setTab] = useState<PosTab>("perp");
+  const [touched, setTouched] = useState(false);
+  const pick = (t: PosTab) => { setTouched(true); setTab(t); };
+  useEffect(() => {
+    const fromHash = () => { if (window.location.hash === "#vault") { setTouched(true); setTab("vault"); } };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
+  useEffect(() => {
+    if (touched) return;
+    if (p.positions.length > 0) setTab("perp");
+    else if (p.holdings.length > 0) setTab("pred");
+  }, [touched, p.positions.length, p.holdings.length]);
+  const btn = (t: PosTab, label: string, count?: number) => (
+    <button key={t} className={`tabbtn${tab === t ? " on" : ""}`} onClick={() => pick(t)} role="tab" aria-selected={tab === t}>{label}{count !== undefined ? ` (${count})` : ""}</button>
+  );
+  return (
+    <section className="card" id="positions">
+      <div className="tabbar" role="tablist">
+        {btn("pred", "Prediction positions", p.holdings.length)}
+        {btn("perp", "Perp positions", p.positions.length)}
+        {btn("vault", "Credit vault")}
+      </div>
+      {tab === "pred" && <PredictionPositionsTab holdings={p.holdings} baseHaircut={p.baseHaircut} />}
+      {tab === "perp" && <PerpPositionsTab positions={p.positions} mark={p.mark} credit={p.credit} realizedPnl={p.realizedPnl} onClose={p.onClose} onCloseAll={p.onCloseAll} />}
+      {tab === "vault" && p.vault}
     </section>
   );
 }
@@ -357,7 +414,7 @@ function PerpSection(p: {
   return (
     <section className="card" id="perp">
       <h2>Perp preview — Phoenix SOL ${fmt(mark)}</h2>
-      <p className="small">Open a new preview position here. Everything already open lives in the <a href="#positions">Open positions panel ↑</a> (${fmt(available)} of ${fmt(p.credit)} credit available).</p>
+      <p className="small">Open a new preview position here. Everything already open lives in the <a href="#positions">Perp positions tab ↑</a> (${fmt(available)} of ${fmt(p.credit)} credit available).</p>
       <div className="row">
         <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
         <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button>
@@ -548,6 +605,23 @@ export default function Page() {
     setPos({ yes: await bal(r.account.yesMint), no: await bal(r.account.noMint) });
   }, [connection, publicKey]);
 
+  const [holdings, setHoldings] = useState<PredHolding[]>([]);
+  useEffect(() => {
+    if (!publicKey || markets.length === 0) return;
+    let live = true;
+    (async () => {
+      const bal = async (mint: PublicKey) => {
+        try { return Number((await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, publicKey))).value.uiAmount); } catch { return 0; }
+      };
+      const out: PredHolding[] = [];
+      for (const r of markets) {
+        const yes = await bal(r.account.yesMint); const no = await bal(r.account.noMint);
+        if (yes > 0 || no > 0) out.push({ row: r, yes, no });
+      }
+      if (live) setHoldings(out);
+    })();
+    return () => { live = false; };
+  }, [markets, publicKey, connection, pos]);
   useEffect(() => { if (!picked && markets.length) { setPicked(markets[0]); readPos(markets[0]); } }, [markets, picked, readPos]);
   const onPick = (r: MarketRow) => { setPicked(r); readPos(r); };
 
@@ -629,9 +703,9 @@ export default function Page() {
       <Header mark={mark} addr={publicKey?.toBase58() ?? ""} sol={balances?.sol ?? 0} usdc={balances?.usdc ?? 0} status={status} />
       <div className="wrap">
         <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
-        <OpenPositionsPanel positions={positions} mark={mark} credit={credit} realizedPnl={realizedPnl}
+        <PositionsTabs holdings={holdings} baseHaircut={haircut} positions={positions} mark={mark} credit={credit} realizedPnl={realizedPnl}
           onClose={closePosition} onCloseAll={closeAllPositions}
-          pred={{ marketName: picked ? decodeName(picked.account) : "selected market", yes: pos.yes, no: pos.no, yesPrice }} />
+          vault={<VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut} addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} toast={(t) => toast(t)} />} />
         <TractionSection stats={stats} loading={statsLoading} err={statsErr} source={statsSource} onRefresh={loadStats} />
         {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
         {balances && balances.sol < 0.003 && status !== "funding" && (
@@ -649,12 +723,8 @@ export default function Page() {
         <MarketsSection rows={markets} loading={loading} err={err} picked={picked?.pda ?? ""} busy={busy}
           amount={amount} setAmount={setAmount} custom={custom} setCustom={setCustom}
           onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} baseHaircut={haircut} />
-        <div className="grid2">
-          <VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut}
-            addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} toast={(t) => toast(t)} />
-          <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={toast}
-            positions={positions} onOpen={openPosition} />
-        </div>
+        <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={toast}
+          positions={positions} onOpen={openPosition} />
         <HealthSection credit={credit} mark={mark} gross={gross} baseHaircut={haircut} secsLeft={secsLeft} positions={positions} realizedPnl={realizedPnl} />
         <div className="grid2">
           <ActivitySection items={activity} clear={() => setActivity([])} />

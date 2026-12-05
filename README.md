@@ -46,7 +46,7 @@ The site's **Live traction** section (and `GET /api/stats` on Vercel) reads the 
 ## Demo steps
 1. Pick the pinned traction market (or a fresh 1h demo market).
 2. Buy $5 YES. Watch YES price move.
-3. Vault section values your YES tokens live → margin credit appears.
+3. Positions panel (tabs under the hero): **Prediction positions** lists your YES/NO holdings per market; **Perp positions** lists open previews; **Credit vault** values your YES tokens live → margin credit appears.
 4. Perp section: open a 10x long preview, then a second position (e.g. 5x short) — watch shared margin, per-position uPnL vs the live mark, and combined health update. Close one to realize PnL.
 5. Health section: simulate −10% SOL + resolution loss across all open positions → keeper sequence with expiry haircut ON vs OFF (bad debt without it, survives with it).
 
