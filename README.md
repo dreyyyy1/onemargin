@@ -10,6 +10,7 @@ Capital is fragmented across Solana trading venues. USDC locked in a pm-AMM YES/
 2. **Vault** — deposit YES/NO outcome tokens (SPL tokens) into the OneMargin vault. The vault values them at the live AMM price (1 winning token = 1 USDC) minus a **30% haircut** and issues margin credit.
 3. **Perp preview** — open a Phoenix perp against that credit *without selling the prediction position*. Live SOL mark from Phoenix `GET /v1/candles/SOL?timeframe=1m` (`markClose`), with notional at 5x/10x/20x and liquidation-price estimates.
 4. **Combined health + keeper** — health factor = (margin credit + perp uPnL) / maintenance margin. If health drops, the keeper sells prediction collateral via pm-AMM first, then reduces the perp.
+5. **Time-to-expiry haircut** — prediction collateral can gap to $0 at resolution, so the haircut grows as settlement nears: expiry add-on ramps 0% (>24h to expiry) → +30% (final hour) → +50% (at expiry), effective haircut capped at 90% (`src/lib/risk.ts`). Example: base 30% with 30 min left → 70% effective → $50 collateral = $15 credit (vs $35 with >24h left). Credit decays before the gap, forcing the perp smaller or keeper-closed pre-resolution. The Health section simulates this "Scenario B" (resolution loss + losing perp) with the expiry haircut ON vs OFF — simulation only; an on-chain keeper program is roadmap.
 
 Demo line: **$50 YES on SOL $200 → $35 margin credit → $350 SOL long at 10x, prediction position intact.**
 
@@ -47,7 +48,7 @@ The site's **Live traction** section (and `GET /api/stats` on Vercel) reads the 
 2. Buy $5 YES. Watch YES price move.
 3. Vault section values your YES tokens live → margin credit appears.
 4. Perp section: choose 10x → notional + liquidation prices at live Phoenix mark.
-5. Health section: simulate −10% SOL → keeper sells prediction collateral first.
+5. Health section: simulate −10% SOL + resolution loss → keeper sequence with expiry haircut ON vs OFF (bad debt without it, survives with it).
 
 ## Honest limits
 - **Phoenix mainnet will not accept vault credit without a Phoenix integration.** The perp leg is an *unsigned preview*, not a filled mainnet position.

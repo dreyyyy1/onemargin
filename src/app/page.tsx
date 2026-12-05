@@ -6,6 +6,7 @@ import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
 import { useBurnerWallet } from "../lib/useBurnerWallet";
 import { marketState, minOutput, quoteSwap } from "../lib/pm-amm-helpers";
 import { fmt, perpPreview, simulateHealth, valueCollateral } from "../lib/onemargin";
+import { creditAt, effectiveHaircut, expiryAddOn, expiryBucket, runKeeperSim } from "../lib/risk";
 import { fetchStats } from "../lib/stats";
 import type { MarketRef, StatsResponse } from "../lib/stats";
 import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
@@ -196,7 +197,7 @@ function MarketsSection(p: {
   rows: MarketRow[]; loading: boolean; err: string; picked: string; busy: string;
   amount: number; setAmount: (n: number) => void; custom: string; setCustom: (s: string) => void;
   onPick: (r: MarketRow) => void; onTrade: (r: MarketRow, d: SwapDirection) => void; onRefresh: () => void;
-  quote: string;
+  quote: string; baseHaircut: number;
 }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"seeded" | "price" | "expiry">("seeded");
@@ -224,12 +225,13 @@ function MarketsSection(p: {
       {p.err && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
       {p.loading && rows.length === 0 ? <><div className="skel" /><div className="skel" /><div className="skel" /></> : null}
       {!p.loading && rows.length === 0 && <p className="small">No live markets match. <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
-      <table><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Trade</th></tr></thead><tbody>
-        {rows.map((r) => { const y = marketState(r.account).price * 100; return (
+      <table><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Expiry haircut</th><th>Trade</th></tr></thead><tbody>
+        {rows.map((r) => { const y = marketState(r.account).price * 100; const sLeft = Math.max(0, r.account.endTs.toNumber() - Math.floor(Date.now() / 1000)); const eff = Math.round(effectiveHaircut(p.baseHaircut, sLeft) * 100); const bucket = expiryBucket(sLeft); const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)"; return (
           <tr key={r.pda} className={p.picked === r.pda ? "sel" : undefined}>
             <td><b>{decodeName(r.account)}</b><br /><span className="small">{SEEDED_MARKET_PDAS.includes(r.pda) ? "★ Seeded · " : ""}<a href={solscanAcct(r.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
             <td style={{ minWidth: 150 }}><div className="bar"><div className="y" style={{ width: `${y}%` }} /><div className="n" style={{ width: `${100 - y}%` }} /></div><span className="small">YES {fmt(y)}% · NO {fmt(100 - y)}%</span></td>
             <td>{countdown(r.account.endTs.toNumber())}</td>
+            <td><span className="pill" style={{ color: bColor, borderColor: bColor }} title="Effective haircut incl. expiry add-on">{eff}%</span></td>
             <td><div className="row">
               <button className="ghost" onClick={() => p.onPick(r)}>Select</button>
               <button className="green" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToYes")}>Buy YES</button>
@@ -244,24 +246,34 @@ function MarketsSection(p: {
   );
 }
 
-function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: number; setHaircut: (n: number) => void; toast: (t: string) => void }) {
+function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: number; setHaircut: (n: number) => void; addOn: number; effHaircut: number; secsLeft: number; toast: (t: string) => void }) {
   const [deposited, setDeposited] = useState(true);
   const yv = valueCollateral(p.yes, p.yesPrice), nv = valueCollateral(p.no, 1 - p.yesPrice);
-  const credit = deposited ? (yv.grossUsd + nv.grossUsd) * (1 - p.haircut) : 0;
+  const gross = yv.grossUsd + nv.grossUsd;
+  const credit = deposited ? gross * (1 - p.effHaircut) : 0;
+  const creditLate = deposited ? creditAt(gross, p.haircut, 300) : 0; // at expiry − 5 min
+  const decayPct = credit > 0 ? Math.min(100, (creditLate / credit) * 100) : 0;
+  const bucket = expiryBucket(p.secsLeft);
+  const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)";
   const copy = (a: string, label: string) => { navigator.clipboard?.writeText(a); p.toast(`${label} copied`); };
   return (
     <section className="card" id="vault">
       <div className="between"><h2>Vault — collateral → margin credit</h2>
         <button className={deposited ? "green" : "ghost"} onClick={() => setDeposited(!deposited)}>{deposited ? "● Deposited (demo)" : "Withdrawn — tap to deposit"}</button></div>
       <p className="small">Demo vault: tokens stay in your burner wallet and are valued live. Production vault is an SPL vault account (proof: YES transferred to vault on devnet — see README).</p>
-      <label className="small">Haircut: {Math.round(p.haircut * 100)}% (10–50%)</label>
+      <label className="small">Base haircut: {Math.round(p.haircut * 100)}% (10–50%)</label>
       <input type="range" min={10} max={50} value={Math.round(p.haircut * 100)} onChange={(e) => p.setHaircut(Number(e.target.value) / 100)} />
       <div className="kv" style={{ marginTop: 10 }}>
         <span>YES {fmt(p.yes, 4)} × ${fmt(p.yesPrice, 4)}</span><span>${fmt(yv.grossUsd)} gross</span>
         <span>NO {fmt(p.no, 4)} × ${fmt(1 - p.yesPrice, 4)}</span><span>${fmt(nv.grossUsd)} gross</span>
-        <span><b>Margin credit</b></span><span><b>${fmt(credit)}</b></span>
-        <span>Max credit (10% haircut)</span><span>${fmt((yv.grossUsd + nv.grossUsd) * 0.9)}</span>
+        <span>Base haircut</span><span>{Math.round(p.haircut * 100)}%</span>
+        <span>Expiry add-on (auto, {countdown(Math.floor(Date.now() / 1000) + p.secsLeft)} left)</span><span style={{ color: bColor }}>+{Math.round(p.addOn * 100)}%</span>
+        <span><b>Effective haircut</b></span><span><b>{Math.round(p.effHaircut * 100)}%</b></span>
+        <span><b>Margin credit (now)</b></span><span><b>${fmt(credit)}</b></span>
+        <span>Credit at expiry − 5 min</span><span>${fmt(creditLate)}</span>
       </div>
+      <div className="meter" style={{ marginTop: 10 }}><div style={{ width: `${decayPct}%`, background: bColor }} /></div>
+      <p className="small">Credit decay: margin credit shrinks as settlement approaches (expiry add-on ramps 0% → +50%, effective capped at 90%), forcing the perp smaller before collateral can gap to $0. Bar = credit at expiry−5min vs now.</p>
       <div className="bar" style={{ marginTop: 12 }}><div className="y" style={{ width: `${yv.grossUsd + nv.grossUsd > 0 ? (yv.grossUsd / (yv.grossUsd + nv.grossUsd)) * 100 : 50}%` }} /><div className="n" style={{ width: `${yv.grossUsd + nv.grossUsd > 0 ? (nv.grossUsd / (yv.grossUsd + nv.grossUsd)) * 100 : 50}%` }} /></div>
       <p className="small">Collateral mix: YES vs NO gross value.</p>
       <div className="row">
@@ -313,32 +325,51 @@ function PerpSection(p: { credit: number; mark: number | null; markErr: string; 
   );
 }
 
-function HealthSection(p: { credit: number; mark: number | null }) {
+function HealthSection(p: { credit: number; mark: number | null; gross: number; baseHaircut: number; secsLeft: number }) {
   const [move, setMove] = useState(-10);
   const [side, setSide] = useState<"long" | "short">("long");
   const [lev] = useState(10);
-  if (!p.mark || p.credit <= 0) return <section className="card" id="health"><h2>Combined health + keeper</h2><p className="small">Buy YES/NO above to unlock the health simulator.</p></section>;
-  const cur = simulateHealth(p.credit, p.mark, lev, move, side);
-  const pct = Math.min(100, Math.max(0, (cur.healthFactor / 3) * 100));
-  const color = cur.healthFactor < 1 ? "var(--red)" : cur.healthFactor < 1.5 ? "var(--amber)" : "var(--green)";
-  const rows = [-20, -10, -5, 0, 5, 10, 20].map((m) => simulateHealth(p.credit, p.mark!, lev, m, side));
+  const [resLoss, setResLoss] = useState(true);
+  const [expiryOn, setExpiryOn] = useState(true);
+  const [collateral, setCollateral] = useState("");
+  const gross = collateral ? Number(collateral) || 0 : p.gross > 0 ? p.gross : 50;
+  const simIn = { grossUsd: gross, baseHaircut: p.baseHaircut, secondsToExpiry: p.secsLeft, leverage: lev, side, shockPct: move, resolutionLoss: resLoss };
+  const on = runKeeperSim({ ...simIn, expiryHaircutOn: true });
+  const off = runKeeperSim({ ...simIn, expiryHaircutOn: false });
+  const shown = expiryOn ? on : off;
+  const cur = p.mark && p.credit > 0 ? simulateHealth(p.credit, p.mark, lev, move, side) : null;
+  const verdict = (r: typeof on, label: string) => (
+    <div className="stat" style={{ borderColor: r.survives ? "var(--green)" : "var(--red)" }}>
+      <div className="k">{label}</div>
+      <div className="v" style={{ color: r.survives ? "var(--green)" : "var(--red)" }}>{r.survives ? `Survives · $${fmt(r.finalEquityUsd)}` : `Bad debt $${fmt(r.badDebtUsd)}`}</div>
+      <div className="small">haircut {Math.round(r.effectiveHaircut * 100)}% → credit ${fmt(r.creditUsd)} → {lev}x = ${fmt(r.notionalUsd)} · uPnL ${fmt(r.uPnlUsd)}</div>
+    </div>
+  );
   return (
     <section className="card" id="health">
-      <h2>Combined health + keeper ({lev}x {side})</h2>
+      <div className="between"><h2>Combined health + keeper simulation ({lev}x {side})</h2><span className="pill badge">Simulation — no real trades</span></div>
+      <p className="small">Scenario B: the prediction loses (collateral gaps to $0 at resolution) while the perp is also losing. Compare the same shock with the expiry haircut ON vs OFF. Keeper sells prediction collateral first (2% pm-AMM fee), then closes the perp. On-chain keeper is roadmap — this is a browser simulation.</p>
       <div className="row">
         <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
         <button className={side === "short" ? "red" : "ghost"} onClick={() => setSide("short")}>Short</button>
-        <button className="red" onClick={() => setMove(-10)}>Simulate crash −10%</button>
-        <button className="ghost" onClick={() => setMove(10)}>Simulate pump +10%</button>
+        <button className="red" onClick={() => setMove(-10)}>Crash −10%</button>
+        <button className="ghost" onClick={() => setMove(10)}>Pump +10%</button>
         <button className="ghost" onClick={() => setMove(0)}>Reset 0%</button>
+        <button className={resLoss ? "red" : "ghost"} onClick={() => setResLoss(!resLoss)}>{resLoss ? "● Resolution loss ON" : "Resolution loss OFF"}</button>
+        <button className={expiryOn ? "green" : "ghost"} onClick={() => setExpiryOn(!expiryOn)}>{expiryOn ? "● Expiry haircut ON" : "Expiry haircut OFF"}</button>
+        <input placeholder={`Collateral $ (default ${fmt(gross)})`} value={collateral} onChange={(e) => setCollateral(e.target.value.replace(/[^0-9.]/g, ""))} style={{ width: 190 }} />
       </div>
-      <label className="small">SOL move: {move}% (−20%…+20%)</label>
-      <input type="range" min={-20} max={20} value={move} onChange={(e) => setMove(Number(e.target.value))} />
-      <div className="meter"><div style={{ width: `${pct}%`, background: color }} /></div>
-      <p>Health factor <b style={{ color }}>{fmt(cur.healthFactor)}</b> · mark ${fmt(cur.markAfter)} · uPnL <span className={cur.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(cur.uPnlUsd)}</span><br /><span className="small">{cur.keeperAction}</span></p>
-      <table><thead><tr><th>Move</th><th>Mark</th><th>uPnL</th><th>Health</th><th>Keeper</th></tr></thead><tbody>
-        {rows.map((r) => <tr key={r.movePct}><td>{r.movePct}%</td><td>${fmt(r.markAfter)}</td><td className={r.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(r.uPnlUsd)}</td><td>{fmt(r.healthFactor)}</td><td className="small">{r.keeperAction}</td></tr>)}
-      </tbody></table>
+      <label className="small">SOL shock: {move}% (−30%…+30%) · market expires in {countdown(Math.floor(Date.now() / 1000) + p.secsLeft)}</label>
+      <input type="range" min={-30} max={30} value={move} onChange={(e) => setMove(Number(e.target.value))} />
+      <div className="stats" style={{ margin: "12px 0" }}>
+        {verdict(on, "With expiry haircut")}
+        {verdict(off, "Without (flat haircut only)")}
+      </div>
+      <h3 style={{ margin: "8px 0 4px" }}>Keeper sequence — expiry haircut {expiryOn ? "ON" : "OFF"}</h3>
+      <ol className="small" style={{ margin: "4px 0 4px 18px", lineHeight: 1.7 }}>
+        {shown.steps.map((s, i) => <li key={i}>{s}</li>)}
+      </ol>
+      {cur && <p className="small">Your live position at this shock: health <b>{fmt(cur.healthFactor)}</b> · mark ${fmt(cur.markAfter)} · uPnL <span className={cur.uPnlUsd >= 0 ? "good" : "bad"}>${fmt(cur.uPnlUsd)}</span> · {cur.keeperAction}</p>}
     </section>
   );
 }
@@ -377,7 +408,7 @@ function HowSection() {
     <section className="card" id="how"><h2>How it works</h2>
       <div className="grid3">
         <div><h3>1 · Buy YES/NO</h3><p className="small">Trade binary outcome tokens on PREDICT pm-AMM (devnet mUSDC, burner wallet). 1 winning token = 1 USDC at settlement.</p></div>
-        <div><h3>2 · Vault → credit</h3><p className="small">Outcome tokens are standard SPL tokens. The vault values them at the live AMM price minus a haircut and issues margin credit.</p></div>
+        <div><h3>2 · Vault → credit</h3><p className="small">Outcome tokens are standard SPL tokens. The vault values them at the live AMM price minus a haircut and issues margin credit. The haircut grows as settlement nears (expiry add-on 0% → +50%), so credit decays before collateral can gap to $0.</p></div>
         <div><h3>3 · Perp + keeper</h3><p className="small">Preview a Phoenix perp against that credit under one health factor. If health drops, the keeper sells prediction collateral first.</p></div>
       </div>
       <h3>Honest limits</h3>
@@ -406,7 +437,10 @@ export default function Page() {
   }, []);
   const yesPrice = picked ? marketState(picked.account).price : 0.5;
   const gross = valueCollateral(pos.yes, yesPrice).grossUsd + valueCollateral(pos.no, 1 - yesPrice).grossUsd;
-  const credit = gross * (1 - haircut);
+  const secsLeft = picked ? Math.max(0, picked.account.endTs.toNumber() - Math.floor(Date.now() / 1000)) : 86400 * 3;
+  const addOn = expiryAddOn(secsLeft);
+  const effHaircut = effectiveHaircut(haircut, secsLeft);
+  const credit = gross * (1 - effHaircut);
   const amtUsd = custom ? Number(custom) || 0 : amount;
 
   const readPos = useCallback(async (r: MarketRow) => {
@@ -484,12 +518,13 @@ export default function Page() {
         )}
         <MarketsSection rows={markets} loading={loading} err={err} picked={picked?.pda ?? ""} busy={busy}
           amount={amount} setAmount={setAmount} custom={custom} setCustom={setCustom}
-          onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} />
+          onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} baseHaircut={haircut} />
         <div className="grid2">
-          <VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut} toast={(t) => toast(t)} />
+          <VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut}
+            addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} toast={(t) => toast(t)} />
           <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={(t) => toast(t)} />
         </div>
-        <HealthSection credit={credit} mark={mark} />
+        <HealthSection credit={credit} mark={mark} gross={gross} baseHaircut={haircut} secsLeft={secsLeft} />
         <div className="grid2">
           <ActivitySection items={activity} clear={() => setActivity([])} />
           <ShareSection toast={(t) => toast(t)} />
