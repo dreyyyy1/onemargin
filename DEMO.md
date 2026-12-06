@@ -1,7 +1,8 @@
 # OneMargin — demo video script (v3: 120.6 seconds)
 
 Record only against a **fresh 1h demo market** (re-seed right before recording; 1h markets expire fast).
-Latest seeded demo: "Will SOL be above $60 in 1 hour?" PDA `9dhrT7bD6BsoWmRiYtmPWg7AknEZa3anzkvjsEpSA6Z2`, ended 2026-12-06T11:55:43Z — if expired, re-seed (see README / goal workspace `hidden_files/seed-demo.cjs`) and update `src/lib/config.ts` before recording.
+Latest seeded demo: "Will SOL be above $62 in 1 hour?" PDA `Hp4CRgEicoy5797UahkSBQ5EGrAND4FywzcFWi3RXgzW`, ends 2026-12-06T19:44:53Z (20:44 WAT) — if expired, re-seed (see README / goal workspace `hidden_files/seed-demo.cjs`) and update `src/lib/config.ts` before recording.
+Lock program: `Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1` (Anchor, devnet) — v4 must show the program lock flow (shot 4 below).
 Traction market (runs to deadline): "Will SOL be above $54 on Dec 8?" PDA `78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep`, ends 2026-12-08T21:00:09Z.
 Prize market: "Will OneMargin win a prize in this hackathon?" PDA `CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr`, ends 2026-12-15T21:00:00Z.
 Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://onemargin.vercel.app (Vercel, primary) · Backup: https://dreyyyy1.github.io/onemargin/
@@ -21,9 +22,9 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://onemargin.verc
    Show: Buy $5 YES on demo market, YES price before/after, YES balance appears.
 
 4. **(0:50) Vault lock — margin credit appears**
-   "Locking transfers those YES tokens to the vault account on-chain — they cannot be sold while locked. The vault values them at the live AMM price, minus a fixed thirty percent haircut, and margin credit appears only after the transfer confirms — without selling the prediction position."
-   Show: tap **Lock collateral** → lock tx Solscan link → Sell buttons disable → Vault section valuation (locked tokens × price → gross → credit). Reference verified proof math: $50 → 118.21 YES at 20% → $16.55 credit; use the actual demo amount traded on screen.
-   Withdraw (if shown): blocked while preview positions are open; release is chain-verified — the signed message binds exact mint + amount and the server re-derives locked amounts from the lock txs on-chain before paying out. Honest scope: positions are off-chain previews, so "no release while credit is in use" is enforced by the UI + signed attestation, not yet by a program (per-user PDA vault program = mainnet roadmap, README row 2).
+   "Locking calls the OneMargin lock program: those YES tokens move into your per-user PDA vault on-chain — they cannot be sold while locked, and no server key can move them. The vault values them at the live AMM price, minus a fixed thirty percent haircut, and margin credit appears only after the lock confirms — without selling the prediction position."
+   Show: tap **Lock collateral** → lock tx Solscan link (program `Dx9CMximt…`) → Sell buttons disable → Vault section valuation (locked tokens × price → gross → credit). Reference verified proof math: $50 → 118.21 YES at 20% → $16.55 credit; use the actual demo amount traded on screen.
+   Withdraw (if shown): opening a preview position flags credit as in use on-chain, so the **program itself refuses release** until all positions close; release carries the exact mint + amount from the on-chain LockRecord. Honest scope: the credit-in-use flag is set by the app because preview positions are off-chain — the program guarantees no release while the flag is set, but cannot observe off-chain positions directly (README honest limits).
 
 5. **(1:10) Perp preview — honest limit said out loud**
    "Open a Phoenix perp preview against that credit at the live Phoenix SOL mark. Honest limit: this is an unsigned preview — Phoenix mainnet needs an integration to accept vault credit."
