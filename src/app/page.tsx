@@ -1,14 +1,15 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
 import { useBurnerWallet } from "../lib/useBurnerWallet";
 import { marketState, minOutput, quoteSwap } from "../lib/pm-amm-helpers";
 import { fmt, perpPreview, simulateHealth, valueCollateral } from "../lib/onemargin";
 import { BASE_HAIRCUT, creditAt, effectiveHaircut, expiryAddOn, expiryBucket, runKeeperSim, runKeeperSimMulti } from "../lib/risk";
-import { LOCK_PROGRAM_ADDR, loadLocks, lockCollateral, readProgramVaultBalances, releaseLock, saveLocks, setCreditInUse, syncLocksFromChain } from "../lib/vault";
+import { LOCK_PROGRAM_ADDR, loadLocks, lockCollateral, locksFromHoldings, releaseLock, saveLocks, setCreditInUse } from "../lib/vault";
 import type { LockRecord } from "../lib/vault";
+import { fetchHoldingsApi, fetchHoldingsDirect, tokenUi } from "../lib/holdings";
+import type { HoldingsResponse } from "../lib/holdings";
 import { MAX_POSITIONS, combinedHealth, positionLiq, positionPnl, positionPnlPct, totalMargin, totalNotional, totalUPnl } from "../lib/positions";
 import type { PreviewPosition } from "../lib/positions";
 import { fetchStats } from "../lib/stats";
@@ -240,15 +241,15 @@ function TractionSection(p: { stats: StatsResponse | null; loading: boolean; err
           <div className="stat"><div className="k">Volume (mUSDC)</div><div className="v">${fmt(t.volumeUsdc)}</div><div className="small">approx. — see method below</div></div>
           <div className="stat"><div className="k">Last trade</div><div className="v">{ago(t.lastTrade)}</div><div className="small">{t.lastTrade ? new Date(t.lastTrade * 1000).toLocaleString() : "no trades yet"}</div></div>
         </div>
-        <div className="tableScroll"><table><thead><tr><th>Time</th><th>Market</th><th>Trader</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
+        <div className="tableScroll"><table className="cardTable"><thead><tr><th>Time</th><th>Market</th><th>Trader</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
           {p.stats!.recent.map((r) => (
             <tr key={r.signature}>
-              <td>{r.time ? new Date(r.time * 1000).toLocaleTimeString() : "—"}</td>
-              <td className="small">{r.marketName}</td>
-              <td><a href={solscanAcct(r.trader)} target="_blank" rel="noreferrer">{short(r.trader)}</a>{r.internal && <span className="pill badge" style={{ marginLeft: 6 }}>{r.internal}</span>}</td>
-              <td>{r.side}</td>
-              <td>{r.volumeUsdc === null ? "—" : `$${fmt(r.volumeUsdc)}`}</td>
-              <td><a href={solscanTx(r.signature)} target="_blank" rel="noreferrer">View ↗</a></td>
+              <td data-l="Time">{r.time ? new Date(r.time * 1000).toLocaleTimeString() : "—"}</td>
+              <td data-l="Market" className="small">{r.marketName}</td>
+              <td data-l="Trader"><a href={solscanAcct(r.trader)} target="_blank" rel="noreferrer">{short(r.trader)}</a>{r.internal && <span className="pill badge" style={{ marginLeft: 6 }}>{r.internal}</span>}</td>
+              <td data-l="Side">{r.side}</td>
+              <td data-l="Amount">{r.volumeUsdc === null ? "—" : `$${fmt(r.volumeUsdc)}`}</td>
+              <td data-l="Tx"><a href={solscanTx(r.signature)} target="_blank" rel="noreferrer">View ↗</a></td>
             </tr>))}
         </tbody></table></div>
         {p.stats!.recent.length === 0 && <p className="small">No trades recorded yet on the seeded markets.</p>}
@@ -297,14 +298,14 @@ function MarketsSection(p: {
       {p.retrying && rows.length === 0 && <p className="small warn">Devnet RPC is busy (rate-limited) — retrying automatically…</p>}
       {p.loading && rows.length === 0 ? <><div className="skel" /><div className="skel" /><div className="skel" /><p className="small">Loading markets…</p></> : null}
       {!p.loading && !p.retrying && rows.length === 0 && <p className="small">No live markets match. <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
-      <div className="tableScroll"><table><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Expiry haircut</th><th>Trade</th></tr></thead><tbody>
+      <div className="tableScroll"><table className="cardTable"><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Expiry haircut</th><th>Trade</th></tr></thead><tbody>
         {rows.map((r) => { const y = marketState(r.account).price * 100; const sLeft = Math.max(0, r.account.endTs.toNumber() - Math.floor(Date.now() / 1000)); const eff = Math.round(effectiveHaircut(p.baseHaircut, sLeft) * 100); const bucket = expiryBucket(sLeft); const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)"; return (
           <tr key={r.pda} className={p.picked === r.pda ? "sel" : undefined}>
-            <td><b>{decodeName(r.account)}</b><br /><span className="small">{SEEDED_MARKET_PDAS.includes(r.pda) ? "★ Seeded · " : ""}<a href={solscanAcct(r.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
-            <td style={{ minWidth: 150 }}><div className="bar"><div className="y" style={{ width: `${y}%` }} /><div className="n" style={{ width: `${100 - y}%` }} /></div><span className="small">YES {fmt(y)}% · NO {fmt(100 - y)}%</span></td>
-            <td>{countdown(r.account.endTs.toNumber())}</td>
-            <td><span className="pill" style={{ color: bColor, borderColor: bColor }} title="Effective haircut incl. expiry add-on">{eff}%</span></td>
-            <td><div className="row">
+            <td data-l="Market"><b>{decodeName(r.account)}</b><br /><span className="small">{SEEDED_MARKET_PDAS.includes(r.pda) ? "★ Seeded · " : ""}<a href={solscanAcct(r.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
+            <td data-l="YES / NO" style={{ minWidth: 150 }}><div className="bar"><div className="y" style={{ width: `${y}%` }} /><div className="n" style={{ width: `${100 - y}%` }} /></div><span className="small">YES {fmt(y)}% · NO {fmt(100 - y)}%</span></td>
+            <td data-l="Ends in">{countdown(r.account.endTs.toNumber())}</td>
+            <td data-l="Expiry haircut"><span className="pill" style={{ color: bColor, borderColor: bColor }} title="Effective haircut incl. expiry add-on">{eff}%</span></td>
+            <td data-l="Trade"><div className="row">
               <button className="ghost" onClick={() => p.onPick(r)}>Select</button>
               <button className="green" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToYes")}>Buy YES</button>
               <button className="red" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToNo")}>Buy NO</button>
@@ -367,11 +368,11 @@ function VaultSection(p: {
       <p className="small">Locked collateral mix: YES vs NO gross value.</p>
       {p.locks.length > 0 && <>
         <h4 style={{ margin: "10px 0 4px" }}>Your locks ({p.locks.length})</h4>
-        <div className="tableScroll"><table><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Lock tx</th><th /></tr></thead><tbody>
+        <div className="tableScroll"><table className="cardTable"><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Lock tx</th><th /></tr></thead><tbody>
           {p.locks.map((l) => <tr key={l.market}>
-            <td>{l.marketName}</td><td>{fmt(l.yes, 4)}</td><td>{fmt(l.no, 4)}</td>
-            <td><a href={solscanTx(l.tx)} target="_blank" rel="noreferrer">View ↗</a></td>
-            <td><button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first" : undefined} onClick={() => p.onWithdraw(l)}>Withdraw</button></td>
+            <td data-l="Market">{l.marketName}</td><td data-l="YES">{fmt(l.yes, 4)}</td><td data-l="NO">{fmt(l.no, 4)}</td>
+            <td data-l="Lock tx"><a href={solscanTx(l.tx)} target="_blank" rel="noreferrer">View ↗</a></td>
+            <td data-l=""><button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first" : undefined} onClick={() => p.onWithdraw(l)}>Withdraw</button></td>
           </tr>)}
         </tbody></table></div>
       </>}
@@ -407,15 +408,15 @@ function PerpPositionsTab(p: {
       {p.positions.length === 0 ? (
         <p className="small" style={{ marginTop: 12 }}>No open perp positions yet — <a href="#perp">open one below ↓</a></p>
       ) : (
-        <div className="tableScroll"><table><thead><tr><th>Side</th><th>Size</th><th>Entry → Mark</th><th>PnL</th><th>Liq. price</th><th /></tr></thead><tbody>
+        <div className="tableScroll"><table className="cardTable"><thead><tr><th>Side</th><th>Size</th><th>Entry → Mark</th><th>PnL</th><th>Liq. price</th><th /></tr></thead><tbody>
           {p.positions.map((pos) => { const pnl = p.mark ? positionPnl(pos, p.mark) : 0; return (
             <tr key={pos.id}>
-              <td><span className={`pill side${pos.side === "long" ? "Long" : "Short"}`}>{pos.side === "long" ? "Long" : "Short"}</span></td>
-              <td>${fmt(pos.notionalUsd)}<br /><span className="small">{pos.leverage}x · margin ${fmt(pos.marginUsd)}</span></td>
-              <td>${fmt(pos.entryMark)} → {p.mark ? `$${fmt(p.mark)}` : "—"}</td>
-              <td className={pnl >= 0 ? "good" : "bad"}>{p.mark ? `$${fmt(pnl)} (${fmt(positionPnlPct(pos, p.mark))}%)` : "—"}</td>
-              <td>${fmt(positionLiq(pos))}</td>
-              <td><button className="ghost" onClick={() => p.onClose(pos.id)}>Close</button></td>
+              <td data-l="Side"><span className={`pill side${pos.side === "long" ? "Long" : "Short"}`}>{pos.side === "long" ? "Long" : "Short"}</span></td>
+              <td data-l="Size">${fmt(pos.notionalUsd)}<br /><span className="small">{pos.leverage}x · margin ${fmt(pos.marginUsd)}</span></td>
+              <td data-l="Entry → Mark">${fmt(pos.entryMark)} → {p.mark ? `$${fmt(p.mark)}` : "—"}</td>
+              <td data-l="PnL" className={pnl >= 0 ? "good" : "bad"}>{p.mark ? `$${fmt(pnl)} (${fmt(positionPnlPct(pos, p.mark))}%)` : "—"}</td>
+              <td data-l="Liq. price">${fmt(positionLiq(pos))}</td>
+              <td data-l=""><button className="ghost" onClick={() => p.onClose(pos.id)}>Close</button></td>
             </tr>); })}
         </tbody></table></div>
       )}
@@ -425,21 +426,24 @@ function PerpPositionsTab(p: {
 
 type PredHolding = { row: MarketRow; yes: number; no: number };
 
-function PredictionPositionsTab(p: { holdings: PredHolding[]; baseHaircut: number }) {
-  if (p.holdings.length === 0) return <p className="small">No prediction positions yet — <a href="#markets">buy YES/NO in Markets below ↓</a></p>;
+function PredictionPositionsTab(p: { holdings: PredHolding[]; baseHaircut: number; loading?: boolean }) {
+  if (p.holdings.length === 0) {
+    if (p.loading) return <><div className="skel" /><p className="small">Loading your positions from devnet…</p></>;
+    return <p className="small">No prediction positions yet — <a href="#markets">buy YES/NO in Markets below ↓</a></p>;
+  }
   const total = p.holdings.reduce((a, h) => a + valueCollateral(h.yes, marketState(h.row.account).price).grossUsd + valueCollateral(h.no, 1 - marketState(h.row.account).price).grossUsd, 0);
   return (
     <div>
       <p className="small" style={{ margin: "0 0 8px" }}>{p.holdings.length} market(s) held · total value <b>${fmt(total)}</b> — this is the collateral behind your margin credit (see Credit vault tab).</p>
-      <div className="tableScroll"><table><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Value</th><th>Ends in</th><th>Haircut</th></tr></thead><tbody>
+      <div className="tableScroll"><table className="cardTable"><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Value</th><th>Ends in</th><th>Haircut</th></tr></thead><tbody>
         {p.holdings.map((h) => { const yp = marketState(h.row.account).price; const yv = valueCollateral(h.yes, yp).grossUsd; const nv = valueCollateral(h.no, 1 - yp).grossUsd; const sLeft = Math.max(0, h.row.account.endTs.toNumber() - Math.floor(Date.now() / 1000)); const eff = Math.round(effectiveHaircut(p.baseHaircut, sLeft) * 100); const bucket = expiryBucket(sLeft); const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)"; return (
           <tr key={h.row.pda}>
-            <td><b>{decodeName(h.row.account)}</b><br /><span className="small">YES {fmt(yp * 100)}% · <a href={solscanAcct(h.row.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
-            <td>{h.yes > 0 ? <>{fmt(h.yes, 4)}<br /><span className="small">${fmt(yv)}</span></> : "—"}</td>
-            <td>{h.no > 0 ? <>{fmt(h.no, 4)}<br /><span className="small">${fmt(nv)}</span></> : "—"}</td>
-            <td><b>${fmt(yv + nv)}</b></td>
-            <td>{countdown(h.row.account.endTs.toNumber())}</td>
-            <td><span className="pill" style={{ color: bColor, borderColor: bColor }} title="Effective haircut incl. expiry add-on">{eff}%</span></td>
+            <td data-l="Market"><b>{decodeName(h.row.account)}</b><br /><span className="small">YES {fmt(yp * 100)}% · <a href={solscanAcct(h.row.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
+            <td data-l="YES">{h.yes > 0 ? <>{fmt(h.yes, 4)}<br /><span className="small">${fmt(yv)}</span></> : "—"}</td>
+            <td data-l="NO">{h.no > 0 ? <>{fmt(h.no, 4)}<br /><span className="small">${fmt(nv)}</span></> : "—"}</td>
+            <td data-l="Value"><b>${fmt(yv + nv)}</b></td>
+            <td data-l="Ends in">{countdown(h.row.account.endTs.toNumber())}</td>
+            <td data-l="Haircut"><span className="pill" style={{ color: bColor, borderColor: bColor }} title="Effective haircut incl. expiry add-on">{eff}%</span></td>
           </tr>); })}
       </tbody></table></div>
     </div>
@@ -453,6 +457,7 @@ function PositionsTabs(p: {
   positions: PreviewPosition[]; mark: number | null; credit: number; realizedPnl: number;
   onClose: (id: string) => void; onCloseAll: () => void;
   vault: React.ReactNode;
+  holdingsLoading?: boolean; holdingsRefreshing?: boolean; holdingsStale?: boolean;
 }) {
   const [tab, setTab] = useState<PosTab>("perp");
   const [touched, setTouched] = useState(false);
@@ -477,8 +482,10 @@ function PositionsTabs(p: {
         {btn("pred", "Prediction positions", p.holdings.length)}
         {btn("perp", "Perp positions", p.positions.length)}
         {btn("vault", "Credit vault")}
+        {p.holdingsRefreshing && <span className="pill">↻ refreshing…</span>}
+        {!p.holdingsRefreshing && p.holdingsStale && <span className="pill warn">last known — RPC busy</span>}
       </div>
-      {tab === "pred" && <PredictionPositionsTab holdings={p.holdings} baseHaircut={p.baseHaircut} />}
+      {tab === "pred" && <PredictionPositionsTab holdings={p.holdings} baseHaircut={p.baseHaircut} loading={p.holdingsLoading} />}
       {tab === "perp" && <PerpPositionsTab positions={p.positions} mark={p.mark} credit={p.credit} realizedPnl={p.realizedPnl} onClose={p.onClose} onCloseAll={p.onCloseAll} />}
       {tab === "vault" && p.vault}
     </section>
@@ -529,7 +536,7 @@ function PerpSection(p: {
         <span>Liquidation ({side}, est.)</span><span>${fmt(liq)}</span>
         <span>Funding est. (1bp/h)</span><span>~${fmt(fundingDay)}/day</span>
       </div>
-      <div className="tableScroll"><table><thead><tr><th>SOL move</th><th>-20%</th><th>-10%</th><th>-5%</th><th>+5%</th><th>+10%</th><th>+20%</th></tr></thead>
+      <div className="tableScroll keepScroll"><table><thead><tr><th>SOL move</th><th>-20%</th><th>-10%</th><th>-5%</th><th>+5%</th><th>+10%</th><th>+20%</th></tr></thead>
       <tbody><tr><td>uPnL ({side})</td>{[-20, -10, -5, 5, 10, 20].map((m) => { const v = prev.notionalUsd * (m / 100) * (side === "long" ? 1 : -1); return <td key={m} className={v >= 0 ? "good" : "bad"}>${fmt(v)}</td>; })}</tr></tbody></table></div>
       <div className="row" style={{ marginTop: 12 }}>
         <button onClick={tryOpen}>Open preview position</button>
@@ -615,8 +622,8 @@ function ActivitySection(p: { items: Activity[]; clear: () => void }) {
   return (
     <section className="card"><div className="between"><h2>Your activity (this session)</h2><button className="ghost" onClick={p.clear} disabled={!p.items.length}>Clear history</button></div>
       {p.items.length === 0 ? <p className="small">No trades yet this session. Your buys/sells appear here with Solscan links; perp preview opens/closes are logged too (no tx — unsigned).</p> :
-        <div className="tableScroll"><table><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
-          {p.items.map((a, i) => <tr key={i}><td>{a.time}</td><td>{a.market}</td><td>{a.side}</td><td>{a.amount}</td><td>{a.tx ? <a href={solscanTx(a.tx)} target="_blank" rel="noreferrer">View ↗</a> : "—"}</td></tr>)}
+        <div className="tableScroll"><table className="cardTable"><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
+          {p.items.map((a, i) => <tr key={i}><td data-l="Time">{a.time}</td><td data-l="Market">{a.market}</td><td data-l="Side">{a.side}</td><td data-l="Amount">{a.amount}</td><td data-l="Tx">{a.tx ? <a href={solscanTx(a.tx)} target="_blank" rel="noreferrer">View ↗</a> : "—"}</td></tr>)}
         </tbody></table></div>}
     </section>
   );
@@ -660,14 +667,22 @@ export default function Page() {
   const { mark, err: markErr, reload: reloadMark } = usePhoenixMark();
   const { stats, loading: statsLoading, err: statsErr, source: statsSource, load: loadStats } = useStats(client, connection);
   const [picked, setPicked] = useState<MarketRow | null>(null);
-  const [pos, setPos] = useState({ yes: 0, no: 0 });
   const [busy, setBusy] = useState("");
+  // Holdings (balances + program locks) come from /api/holdings — one
+  // batched server read. A failed read keeps last-known values (never 0).
+  const [holdingsData, setHoldingsData] = useState<HoldingsResponse | null>(null);
+  const [holdingsLoaded, setHoldingsLoaded] = useState(false);
+  const [holdingsRefreshing, setHoldingsRefreshing] = useState(false);
+  const [holdingsStale, setHoldingsStale] = useState(false);
+  // Optimistic post-trade display: mint -> expected ui balance after the
+  // trade, shown until the chain read catches up (or 35s pass).
+  const [optimistic, setOptimistic] = useState<Record<string, { target: number; until: number }>>({});
+  const releasedRef = useRef<Record<string, number>>({});
   const [amount, setAmount] = useState(5);
   const [custom, setCustom] = useState("");
   const haircut = BASE_HAIRCUT; // fixed protocol parameter — not user-settable
   const [locks, setLocks] = useState<LockRecord[]>([]);
   const [busyLock, setBusyLock] = useState("");
-  const [vaultBal, setVaultBal] = useState({ yes: 0, no: 0 });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [positions, setPositions] = useState<PreviewPosition[]>([]);
@@ -716,58 +731,124 @@ export default function Page() {
   }, 0);
   const pickedLock = picked ? locks.find((l) => l.market === picked.pda) ?? null : null;
   const lockedPdas = locks.map((l) => l.market);
-  // Locks come from chain (LockRecord PDAs are the source of truth);
-  // localStorage is only a display cache for tx signatures/times.
+  // ---- holdings: one batched server read drives positions, vault credit,
+  // locks and the wallet pill. Failed reads keep last-known values.
+  const marketsRef = useRef<MarketRow[]>([]);
+  marketsRef.current = markets;
+  const refreshHoldings = useCallback(async (): Promise<HoldingsResponse | null> => {
+    if (!publicKey) return null;
+    setHoldingsRefreshing(true);
+    try {
+      let h: HoldingsResponse;
+      try {
+        h = await fetchHoldingsApi(publicKey.toBase58());
+      } catch {
+        // Static hosting (GitHub Pages) has no API — batched direct read.
+        h = await fetchHoldingsDirect(
+          connection,
+          publicKey,
+          marketsRef.current
+            .filter((m) => SEEDED_MARKET_PDAS.includes(m.pda))
+            .map((m) => ({ pda: m.pda, yesMint: m.account.yesMint, noMint: m.account.noMint })),
+        );
+      }
+      setHoldingsData(h);
+      setHoldingsLoaded(true);
+      setHoldingsStale(!!h.stale);
+      // Settle optimistic entries the chain now reflects (or that expired).
+      setOptimistic((prev) => {
+        const now = Date.now();
+        const next: typeof prev = {};
+        for (const [mint, o] of Object.entries(prev)) {
+          const chain = tokenUi(h, mint);
+          const reached = o.target >= chain ? chain >= o.target - 1e-6 : chain <= o.target + 1e-6;
+          if (!reached && now < o.until) next[mint] = o;
+        }
+        return next;
+      });
+      return h;
+    } catch {
+      setHoldingsStale(true);
+      return null;
+    } finally {
+      setHoldingsRefreshing(false);
+    }
+  }, [publicKey, connection]);
+  const pollHoldingsUntil = useCallback(async (pred: (h: HoldingsResponse) => boolean, timeoutMs = 30_000) => {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const h = await refreshHoldings();
+      if (h && pred(h)) return true;
+      if (Date.now() >= deadline) return false;
+      await new Promise((r) => setTimeout(r, 4_000));
+    }
+  }, [refreshHoldings]);
+  // Initial + periodic holdings refresh (30s) once the wallet exists.
   useEffect(() => {
-    if (!publicKey || markets.length === 0 || busyLock) return;
-    let live = true;
-    syncLocksFromChain(
-      connection,
-      publicKey,
-      markets.map((m) => ({ pda: m.pda, name: decodeName(m.account), yesMint: m.account.yesMint, noMint: m.account.noMint })),
-      loadLocks(publicKey.toBase58()),
-    )
-      .then((ls) => { if (live) { setLocks(ls); saveLocks(publicKey.toBase58(), ls); } })
-      .catch(() => { /* RPC busy — keep cache */ if (live) setLocks(loadLocks(publicKey.toBase58())); });
-    return () => { live = false; };
-  }, [publicKey, markets, connection, busyLock]);
+    if (!publicKey) return;
+    void refreshHoldings();
+    const t = setInterval(() => { void refreshHoldings(); }, 30_000);
+    return () => clearInterval(t);
+  }, [publicKey, refreshHoldings]);
+  // Displayed ui balance for a mint: chain value, with the optimistic
+  // post-trade target shown until the chain catches up.
+  const displayUi = useCallback((mint: string): number => {
+    const chain = tokenUi(holdingsData, mint);
+    const o = optimistic[mint];
+    if (o && Date.now() < o.until) {
+      return o.target >= chain ? Math.max(chain, o.target) : Math.min(chain, o.target);
+    }
+    return chain;
+  }, [holdingsData, optimistic]);
+  // Locks from the holdings payload (LockRecord PDAs are the source of
+  // truth); localStorage only carries tx/time display data. Guards: a lock
+  // made seconds ago survives a lagging read; a just-released lock is not
+  // resurrected by a stale cached payload.
   useEffect(() => {
-    if (!picked || !publicKey) return;
-    let live = true;
-    readProgramVaultBalances(connection, publicKey, new PublicKey(picked.pda), picked.account.yesMint, picked.account.noMint)
-      .then((b) => { if (live) setVaultBal(b); })
-      .catch(() => { /* vault ATA may not exist yet */ });
-    return () => { live = false; };
-  }, [picked, connection, locks, publicKey]);
+    if (!publicKey || !holdingsData) return;
+    const wallet = publicKey.toBase58();
+    const fromChain = locksFromHoldings(
+      holdingsData,
+      marketsRef.current.map((m) => ({ pda: m.pda, name: decodeName(m.account) })),
+      loadLocks(wallet),
+    );
+    setLocks((prev) => {
+      const now = Date.now();
+      const merged = fromChain.filter((l) => {
+        const rel = releasedRef.current[l.market];
+        return !(rel && now - rel < 90_000);
+      });
+      for (const p of prev) {
+        if (!merged.some((l) => l.market === p.market) && now - p.time < 90_000 && !releasedRef.current[p.market]) merged.push(p);
+      }
+      saveLocks(wallet, merged);
+      return merged;
+    });
+  }, [holdingsData, publicKey]);
   const amtUsd = custom ? Number(custom) || 0 : amount;
 
-  const readPos = useCallback(async (r: MarketRow) => {
-    if (!publicKey) return;
-    const bal = async (mint: PublicKey) => {
-      try { return Number((await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, publicKey))).value.uiAmount); } catch { return 0; }
-    };
-    setPos({ yes: await bal(r.account.yesMint), no: await bal(r.account.noMint) });
-  }, [connection, publicKey]);
-
-  const [holdings, setHoldings] = useState<PredHolding[]>([]);
-  useEffect(() => {
-    if (!publicKey || markets.length === 0) return;
-    let live = true;
-    (async () => {
-      const bal = async (mint: PublicKey) => {
-        try { return Number((await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, publicKey))).value.uiAmount); } catch { return 0; }
-      };
-      const out: PredHolding[] = [];
-      for (const r of markets) {
-        const yes = await bal(r.account.yesMint); const no = await bal(r.account.noMint);
-        if (yes > 0 || no > 0) out.push({ row: r, yes, no });
-      }
-      if (live) setHoldings(out);
-    })();
-    return () => { live = false; };
-  }, [markets, publicKey, connection, pos]);
-  useEffect(() => { if (!picked && markets.length) { setPicked(markets[0]); readPos(markets[0]); } }, [markets, picked, readPos]);
-  const onPick = (r: MarketRow) => { setPicked(r); readPos(r); };
+  const pos = useMemo(() => picked
+    ? { yes: displayUi(picked.account.yesMint.toBase58()), no: displayUi(picked.account.noMint.toBase58()) }
+    : { yes: 0, no: 0 }, [picked, displayUi]);
+  const holdings = useMemo<PredHolding[]>(() => {
+    if (!holdingsData && Object.keys(optimistic).length === 0) return [];
+    const out: PredHolding[] = [];
+    for (const r of markets) {
+      const yes = displayUi(r.account.yesMint.toBase58());
+      const no = displayUi(r.account.noMint.toBase58());
+      if (yes > 0 || no > 0) out.push({ row: r, yes, no });
+    }
+    return out;
+  }, [markets, holdingsData, optimistic, displayUi]);
+  const vaultBal = useMemo(() => {
+    if (!picked) return { yes: 0, no: 0 };
+    const hl = holdingsData?.locks.find((l) => l.market === picked.pda);
+    if (hl) return { yes: hl.vaultYes, no: hl.vaultNo };
+    const lk = locks.find((l) => l.market === picked.pda);
+    return { yes: lk?.yes ?? 0, no: lk?.no ?? 0 };
+  }, [picked, holdingsData, locks]);
+  useEffect(() => { if (!picked && markets.length) setPicked(markets[0]); }, [markets, picked]);
+  const onPick = (r: MarketRow) => { setPicked(r); void refreshHoldings(); };
 
   const logPreview = (sideLabel: string, amount: string) =>
     setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: "SOL perp (preview)", side: sideLabel, amount }, ...a]);
@@ -778,7 +859,7 @@ export default function Page() {
     if (positions.length === 0 && locks.length > 0 && keypair) {
       try {
         const sig = await setCreditInUse(connection, keypair, locks, true, credit);
-        if (sig) setLocks((ls) => ls.map((l) => ({ ...l, creditInUse: true })));
+        if (sig) { setLocks((ls) => ls.map((l) => ({ ...l, creditInUse: true }))); void refreshHoldings(); }
       } catch (e) {
         toast(`Could not flag credit in use on-chain: ${String(e).replace(/^Error:\s*/, "").slice(0, 120)}`, undefined, true);
         return;
@@ -796,7 +877,7 @@ export default function Page() {
     if (remaining > 0 || locks.length === 0 || !keypair) return;
     try {
       const sig = await setCreditInUse(connection, keypair, locks, false, 0);
-      if (sig) setLocks((ls) => ls.map((l) => ({ ...l, creditInUse: false })));
+      if (sig) { setLocks((ls) => ls.map((l) => ({ ...l, creditInUse: false }))); void refreshHoldings(); }
     } catch (e) {
       toast(`Positions closed, but clearing the on-chain credit flag failed: ${String(e).replace(/^Error:\s*/, "").slice(0, 120)} — withdraw will retry`, undefined, true);
     }
@@ -841,7 +922,9 @@ export default function Page() {
       });
       toast(`Locked ${fmt(rec.yes, 4)} YES + ${fmt(rec.no, 4)} NO in vault — credit active`, rec.tx);
       setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: rec.marketName, side: "Lock collateral", amount: `${fmt(rec.yes, 4)} YES / ${fmt(rec.no, 4)} NO`, tx: rec.tx }, ...a]);
-      await refresh(); await readPos(picked);
+      await refresh();
+      // Poll until the holdings read shows the LockRecord (credit settles).
+      void pollHoldingsUntil((h) => h.locks.some((l) => l.market === rec.market && (l.yesRaw !== "0" || l.noRaw !== "0")));
     } catch (e) {
       toast(`Lock failed: ${String(e).replace(/^Error:\s*/, "").slice(0, 140)}`, undefined, true);
     } finally { setBusyLock(""); }
@@ -857,9 +940,12 @@ export default function Page() {
         if (publicKey) saveLocks(publicKey.toBase58(), next);
         return next;
       });
+      releasedRef.current[lock.market] = Date.now();
       toast(`Withdrawn: ${fmt(lock.yes, 4)} YES + ${fmt(lock.no, 4)} NO back in wallet`, sig);
       setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: lock.marketName, side: "Withdraw collateral", amount: `${fmt(lock.yes, 4)} YES / ${fmt(lock.no, 4)} NO`, tx: sig }, ...a]);
-      await refresh(); if (picked) await readPos(picked);
+      await refresh();
+      // Poll until the holdings read shows the lock released + tokens back.
+      void pollHoldingsUntil((h) => !h.locks.some((l) => l.market === lock.market));
     } catch (e) {
       toast(`Withdraw failed: ${String(e).replace(/^Error:\s*/, "").slice(0, 140)}`, undefined, true);
     } finally { setBusyLock(""); }
@@ -893,7 +979,23 @@ export default function Page() {
       const sig = res?.signature;
       toast(`${label} done on ${decodeName(r.account)}`, sig);
       setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: decodeName(r.account), side: label, amount: `$${fmt(amtUsd)}`, tx: sig }, ...a]);
-      await refresh(); await load(); setPicked(r); await readPos(r);
+      // Show the traded amount immediately (optimistic, from the quote),
+      // then poll the holdings read until the chain reflects it.
+      const yesMint = r.account.yesMint.toBase58();
+      const noMint = r.account.noMint.toBase58();
+      const opt: Record<string, { target: number; until: number }> = {};
+      const until = Date.now() + 35_000;
+      if (dir === "usdcToYes") opt[yesMint] = { target: displayUi(yesMint) + q.out / 1e6, until };
+      else if (dir === "usdcToNo") opt[noMint] = { target: displayUi(noMint) + q.out / 1e6, until };
+      else if (dir === "yesToUsdc") opt[yesMint] = { target: Math.max(0, displayUi(yesMint) - amtUsd), until };
+      else if (dir === "noToUsdc") opt[noMint] = { target: Math.max(0, displayUi(noMint) - amtUsd), until };
+      if (Object.keys(opt).length) setOptimistic((prev) => ({ ...prev, ...opt }));
+      setPicked(r);
+      await refresh(); await load();
+      void pollHoldingsUntil((h) => Object.entries(opt).every(([mint, o]) => {
+        const chain = tokenUi(h, mint);
+        return o.target >= chain ? chain >= o.target - 0.02 : chain <= o.target + 0.02;
+      }));
     } catch (e) {
       console.error(`${label} failed`, e);
       const msg = String(e);
@@ -918,6 +1020,7 @@ export default function Page() {
         <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
         <PositionsTabs holdings={holdings} baseHaircut={haircut} positions={positions} mark={mark} credit={credit} realizedPnl={realizedPnl}
           onClose={closePosition} onCloseAll={closeAllPositions}
+          holdingsLoading={!holdingsLoaded && holdingsRefreshing} holdingsRefreshing={holdingsRefreshing} holdingsStale={holdingsStale}
           vault={<VaultSection marketName={picked ? decodeName(picked.account) : ""} yes={pos.yes} no={pos.no} yesPrice={yesPrice} lock={pickedLock} locks={locks} vaultYes={vaultBal.yes} vaultNo={vaultBal.no} addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} totalCredit={credit} busyLock={busyLock} positionsOpen={positions.length} onLock={onLock} onWithdraw={onWithdraw} toast={(t) => toast(t)} />} />
         <TractionSection stats={stats} loading={statsLoading} err={statsErr} source={statsSource} onRefresh={loadStats} />
         {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
