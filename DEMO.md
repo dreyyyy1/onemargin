@@ -23,6 +23,7 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://onemargin.verc
 4. **(0:50) Vault lock — margin credit appears**
    "Locking transfers those YES tokens to the vault account on-chain — they cannot be sold while locked. The vault values them at the live AMM price, minus a fixed thirty percent haircut, and margin credit appears only after the transfer confirms — without selling the prediction position."
    Show: tap **Lock collateral** → lock tx Solscan link → Sell buttons disable → Vault section valuation (locked tokens × price → gross → credit). Reference verified proof math: $50 → 118.21 YES at 20% → $16.55 credit; use the actual demo amount traded on screen.
+   Withdraw (if shown): blocked while preview positions are open; release is chain-verified — the signed message binds exact mint + amount and the server re-derives locked amounts from the lock txs on-chain before paying out. Honest scope: positions are off-chain previews, so "no release while credit is in use" is enforced by the UI + signed attestation, not yet by a program (per-user PDA vault program = mainnet roadmap, README row 2).
 
 5. **(1:10) Perp preview — honest limit said out loud**
    "Open a Phoenix perp preview against that credit at the live Phoenix SOL mark. Honest limit: this is an unsigned preview — Phoenix mainnet needs an integration to accept vault credit."
