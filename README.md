@@ -18,7 +18,7 @@ Demo line: **$50 YES on SOL $200 → $35 margin credit → $350 SOL long at 10x,
 | | |
 |---|---|
 | pm-AMM Program ID | `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` |
-| OneMargin lock program ID | `Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1` (Anchor, devnet; `lock` / `set_credit_in_use` / `release`) |
+| OneMargin lock program ID | `Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1` (Anchor, devnet; `lock` / `set_credit_in_use` / `release`). Program source: [`programs/onemargin_lock`](programs/onemargin_lock) (refusal rules in `src/lib.rs`; see [`programs/README.md`](programs/README.md)) |
 | Collateral (mUSDC, 6dp) | `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ` |
 | RPC | `https://api.devnet.solana.com` |
 | Faucet | `POST https://pm-amm-devnet.vercel.app/api/faucet {"wallet":"<pubkey>"}` → 1,000 mUSDC |
