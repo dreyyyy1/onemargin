@@ -91,6 +91,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
 
   return {
     publicKey,
+    keypair,
     client,
     connection,
     balances,

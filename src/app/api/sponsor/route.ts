@@ -17,6 +17,28 @@ const THRESHOLD_LAMPORTS = 0.003 * LAMPORTS_PER_SOL;
 const TOPUP_LAMPORTS = 0.005 * LAMPORTS_PER_SOL;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Rate limits (in-memory, per server instance): without these, any loop
+// could drain the sponsor wallet 0.005 SOL at a time and kill the demo.
+const WALLET_COOLDOWN_MS = 60 * 60 * 1000; // 1 top-up per wallet per hour
+const GLOBAL_CAP_PER_HOUR = 20;
+const lastTopUpByWallet = new Map<string, number>();
+const topUpTimes: number[] = [];
+
+function rateLimited(wallet: string): string | null {
+  const now = Date.now();
+  while (topUpTimes.length && now - topUpTimes[0] > WALLET_COOLDOWN_MS) topUpTimes.shift();
+  const last = lastTopUpByWallet.get(wallet);
+  if (last && now - last < WALLET_COOLDOWN_MS) return "sponsor cooldown: this wallet was topped up within the last hour";
+  if (topUpTimes.length >= GLOBAL_CAP_PER_HOUR) return "sponsor busy: hourly top-up cap reached, retry later";
+  return null;
+}
+
+function recordTopUp(wallet: string) {
+  const now = Date.now();
+  lastTopUpByWallet.set(wallet, now);
+  topUpTimes.push(now);
+}
+
 function sponsorKeypair(): Keypair | null {
   const secret = process.env.SPONSOR_SECRET;
   if (!secret) return null;
@@ -73,7 +95,10 @@ export async function POST(req: Request) {
     const conn = new Connection(RPCS[0], { commitment: "confirmed", httpAgent: false });
     const balance = await conn.getBalance(wallet);
     if (balance >= THRESHOLD_LAMPORTS) return NextResponse.json({ ok: true, skipped: true, balance });
+    const limited = rateLimited(wallet.toBase58());
+    if (limited) return NextResponse.json({ error: limited }, { status: 429 });
     const signature = await topUp(sponsor, wallet);
+    recordTopUp(wallet.toBase58());
     return NextResponse.json({ ok: true, signature, lamports: TOPUP_LAMPORTS });
   } catch (e) {
     return NextResponse.json({ error: String(e).slice(0, 200) }, { status: 502 });

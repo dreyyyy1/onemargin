@@ -6,7 +6,9 @@ import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
 import { useBurnerWallet } from "../lib/useBurnerWallet";
 import { marketState, minOutput, quoteSwap } from "../lib/pm-amm-helpers";
 import { fmt, perpPreview, simulateHealth, valueCollateral } from "../lib/onemargin";
-import { creditAt, effectiveHaircut, expiryAddOn, expiryBucket, runKeeperSim, runKeeperSimMulti } from "../lib/risk";
+import { BASE_HAIRCUT, creditAt, effectiveHaircut, expiryAddOn, expiryBucket, runKeeperSim, runKeeperSimMulti } from "../lib/risk";
+import { loadLocks, lockCollateral, readVaultBalances, requestRelease, saveLocks } from "../lib/vault";
+import type { LockRecord } from "../lib/vault";
 import { MAX_POSITIONS, combinedHealth, positionLiq, positionPnl, positionPnlPct, totalMargin, totalNotional, totalUPnl } from "../lib/positions";
 import type { PreviewPosition } from "../lib/positions";
 import { fetchStats } from "../lib/stats";
@@ -200,7 +202,7 @@ function MarketsSection(p: {
   rows: MarketRow[]; loading: boolean; err: string; picked: string; busy: string;
   amount: number; setAmount: (n: number) => void; custom: string; setCustom: (s: string) => void;
   onPick: (r: MarketRow) => void; onTrade: (r: MarketRow, d: SwapDirection) => void; onRefresh: () => void;
-  quote: string; baseHaircut: number;
+  quote: string; baseHaircut: number; lockedPdas: string[];
 }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"seeded" | "price" | "expiry">("seeded");
@@ -239,8 +241,9 @@ function MarketsSection(p: {
               <button className="ghost" onClick={() => p.onPick(r)}>Select</button>
               <button className="green" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToYes")}>Buy YES</button>
               <button className="red" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToNo")}>Buy NO</button>
-              <button className="ghost" disabled={!!p.busy} onClick={() => p.onTrade(r, "yesToUsdc")}>Sell YES</button>
-              <button className="ghost" disabled={!!p.busy} onClick={() => p.onTrade(r, "noToUsdc")}>Sell NO</button>
+              <button className="ghost" disabled={!!p.busy || p.lockedPdas.includes(r.pda)} title={p.lockedPdas.includes(r.pda) ? "Locked in vault — close perp positions and withdraw first" : undefined} onClick={() => p.onTrade(r, "yesToUsdc")}>Sell YES</button>
+              <button className="ghost" disabled={!!p.busy || p.lockedPdas.includes(r.pda)} title={p.lockedPdas.includes(r.pda) ? "Locked in vault — close perp positions and withdraw first" : undefined} onClick={() => p.onTrade(r, "noToUsdc")}>Sell NO</button>
+              {p.lockedPdas.includes(r.pda) && <span className="pill" title="Tokens are in the vault account; they cannot be sold while locked">🔒 Locked</span>}
             </div></td>
           </tr>); })}
       </tbody></table>
@@ -249,36 +252,62 @@ function MarketsSection(p: {
   );
 }
 
-function VaultSection(p: { yes: number; no: number; yesPrice: number; haircut: number; setHaircut: (n: number) => void; addOn: number; effHaircut: number; secsLeft: number; toast: (t: string) => void }) {
-  const [deposited, setDeposited] = useState(true);
-  const yv = valueCollateral(p.yes, p.yesPrice), nv = valueCollateral(p.no, 1 - p.yesPrice);
+function VaultSection(p: {
+  marketName: string; yes: number; no: number; yesPrice: number;
+  lock: LockRecord | null; locks: LockRecord[]; vaultYes: number; vaultNo: number;
+  addOn: number; effHaircut: number; secsLeft: number; totalCredit: number;
+  busyLock: string; positionsOpen: number;
+  onLock: () => void; onWithdraw: (l: LockRecord) => void; toast: (t: string) => void;
+}) {
+  const lockedYes = p.lock?.yes ?? 0, lockedNo = p.lock?.no ?? 0;
+  const yv = valueCollateral(lockedYes, p.yesPrice), nv = valueCollateral(lockedNo, 1 - p.yesPrice);
   const gross = yv.grossUsd + nv.grossUsd;
-  const credit = deposited ? gross * (1 - p.effHaircut) : 0;
-  const creditLate = deposited ? creditAt(gross, p.haircut, 300) : 0; // at expiry − 5 min
+  const credit = gross * (1 - p.effHaircut);
+  const creditLate = creditAt(gross, BASE_HAIRCUT, 300); // at expiry − 5 min
   const decayPct = credit > 0 ? Math.min(100, (creditLate / credit) * 100) : 0;
   const bucket = expiryBucket(p.secsLeft);
   const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)";
   const copy = (a: string, label: string) => { navigator.clipboard?.writeText(a); p.toast(`${label} copied`); };
+  const canLock = (p.yes > 0 || p.no > 0) && !p.busyLock;
   return (
     <div>
       <div className="between"><h3 style={{ margin: 0 }}>Collateral → margin credit</h3>
-        <button className={deposited ? "green" : "ghost"} onClick={() => setDeposited(!deposited)}>{deposited ? "● Deposited (demo)" : "Withdrawn — tap to deposit"}</button></div>
-      <p className="small">Demo vault: tokens stay in your burner wallet and are valued live. Production vault is an SPL vault account (proof: YES transferred to vault on devnet — see README).</p>
-      <label className="small">Base haircut: {Math.round(p.haircut * 100)}% (10–50%)</label>
-      <input type="range" min={10} max={50} value={Math.round(p.haircut * 100)} onChange={(e) => p.setHaircut(Number(e.target.value) / 100)} />
+        {p.lock
+          ? <span className="pill" style={{ color: "var(--green)", borderColor: "var(--green)" }}>🔒 Locked on-chain</span>
+          : <span className="pill">Not locked</span>}</div>
+      <p className="small">Locking transfers your YES/NO tokens to the vault account on devnet — while locked you hold 0 and <b>cannot sell them</b>. Credit appears only after the transfer confirms. Custodial devnet vault; per-user PDA vault program is the mainnet design (README roadmap). Phoenix box stays a preview until Phoenix accepts vault credit.</p>
+      <div className="row" style={{ margin: "10px 0" }}>
+        <button className="green" disabled={!canLock} onClick={p.onLock}>{p.busyLock ? p.busyLock : `🔒 Lock collateral (${p.marketName ? "selected market" : "pick a market"})`}</button>
+        {p.lock && <button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first" : undefined} onClick={() => p.onWithdraw(p.lock!)}>Withdraw (signed release)</button>}
+        {p.lock && p.positionsOpen > 0 && <span className="small">Withdraw blocked: {p.positionsOpen} perp position(s) open — close them first.</span>}
+        {!p.lock && (p.yes + p.no) <= 0 && <span className="small">Buy YES/NO first, then lock.</span>}
+      </div>
+      {p.lock && <p className="small">Lock tx: <a href={solscanTx(p.lock.tx)} target="_blank" rel="noreferrer">{short(p.lock.tx)} ↗</a> · locked {new Date(p.lock.time).toLocaleTimeString()} · vault holds YES {fmt(p.vaultYes, 4)} / NO {fmt(p.vaultNo, 4)} for this market (all users).</p>}
       <div className="kv" style={{ marginTop: 10 }}>
-        <span>YES {fmt(p.yes, 4)} × ${fmt(p.yesPrice, 4)}</span><span>${fmt(yv.grossUsd)} gross</span>
-        <span>NO {fmt(p.no, 4)} × ${fmt(1 - p.yesPrice, 4)}</span><span>${fmt(nv.grossUsd)} gross</span>
-        <span>Base haircut</span><span>{Math.round(p.haircut * 100)}%</span>
+        <span>Unlocked in wallet: YES {fmt(p.yes, 4)} · NO {fmt(p.no, 4)}</span><span>not credited</span>
+        <span>Locked YES {fmt(lockedYes, 4)} × ${fmt(p.yesPrice, 4)}</span><span>${fmt(yv.grossUsd)} gross</span>
+        <span>Locked NO {fmt(lockedNo, 4)} × ${fmt(1 - p.yesPrice, 4)}</span><span>${fmt(nv.grossUsd)} gross</span>
+        <span>Base haircut (fixed protocol parameter)</span><span>{Math.round(BASE_HAIRCUT * 100)}%</span>
         <span>Expiry add-on (auto, {countdown(Math.floor(Date.now() / 1000) + p.secsLeft)} left)</span><span style={{ color: bColor }}>+{Math.round(p.addOn * 100)}%</span>
         <span><b>Effective haircut</b></span><span><b>{Math.round(p.effHaircut * 100)}%</b></span>
-        <span><b>Margin credit (now)</b></span><span><b>${fmt(credit)}</b></span>
+        <span><b>Margin credit — this market</b></span><span><b>${fmt(credit)}</b></span>
+        <span><b>Margin credit — all locks</b></span><span><b>${fmt(p.totalCredit)}</b></span>
         <span>Credit at expiry − 5 min</span><span>${fmt(creditLate)}</span>
       </div>
       <div className="meter" style={{ marginTop: 10 }}><div style={{ width: `${decayPct}%`, background: bColor }} /></div>
-      <p className="small">Credit decay: margin credit shrinks as settlement approaches (expiry add-on ramps 0% → +50%, effective capped at 90%), forcing the perp smaller before collateral can gap to $0. Bar = credit at expiry−5min vs now.</p>
+      <p className="small">Haircut fixed at 30% + expiry add-on (protocol parameter — not user-settable). Credit decay: margin credit shrinks as settlement approaches (expiry add-on ramps 0% → +50%, effective capped at 90%), forcing the perp smaller before collateral can gap to $0. Bar = credit at expiry−5min vs now.</p>
       <div className="bar" style={{ marginTop: 12 }}><div className="y" style={{ width: `${yv.grossUsd + nv.grossUsd > 0 ? (yv.grossUsd / (yv.grossUsd + nv.grossUsd)) * 100 : 50}%` }} /><div className="n" style={{ width: `${yv.grossUsd + nv.grossUsd > 0 ? (nv.grossUsd / (yv.grossUsd + nv.grossUsd)) * 100 : 50}%` }} /></div>
-      <p className="small">Collateral mix: YES vs NO gross value.</p>
+      <p className="small">Locked collateral mix: YES vs NO gross value.</p>
+      {p.locks.length > 0 && <>
+        <h4 style={{ margin: "10px 0 4px" }}>Your locks ({p.locks.length})</h4>
+        <table><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Lock tx</th><th /></tr></thead><tbody>
+          {p.locks.map((l) => <tr key={l.market}>
+            <td>{l.marketName}</td><td>{fmt(l.yes, 4)}</td><td>{fmt(l.no, 4)}</td>
+            <td><a href={solscanTx(l.tx)} target="_blank" rel="noreferrer">View ↗</a></td>
+            <td><button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first" : undefined} onClick={() => p.onWithdraw(l)}>Withdraw</button></td>
+          </tr>)}
+        </tbody></table>
+      </>}
       <div className="row">
         <button className="ghost" onClick={() => copy(VAULT_ADDR, "Vault address")}>Copy vault address</button>
         <button className="ghost" onClick={() => copy(BUILDER_ADDR, "Builder address")}>Copy builder address</button>
@@ -549,17 +578,17 @@ function HowSection() {
     <section className="card" id="how"><h2>How it works</h2>
       <div className="grid3">
         <div><h3>1 · Buy YES/NO</h3><p className="small">Trade binary outcome tokens on PREDICT pm-AMM (devnet mUSDC, burner wallet). 1 winning token = 1 USDC at settlement.</p></div>
-        <div><h3>2 · Vault → credit</h3><p className="small">Outcome tokens are standard SPL tokens. The vault values them at the live AMM price minus a haircut and issues margin credit. The haircut grows as settlement nears (expiry add-on 0% → +50%), so credit decays before collateral can gap to $0.</p></div>
+        <div><h3>2 · Lock → credit</h3><p className="small">Outcome tokens are standard SPL tokens. Locking transfers them to the vault account on-chain — you cannot sell them while locked. Credit = locked value at live AMM price minus the fixed 30% haircut (plus expiry add-on 0% → +50% as settlement nears, so credit decays before collateral can gap to $0), and appears only after the transfer confirms.</p></div>
         <div><h3>3 · Perp + keeper</h3><p className="small">Preview multiple Phoenix perp positions against that credit under one combined health factor — margin is shared, so each new position draws from the same available credit. If health drops, the keeper sells prediction collateral first, then closes positions worst-first.</p></div>
       </div>
       <h3>Honest limits</h3>
-      <p className="small">Devnet only, $0 mainnet spend. Perp leg is an unsigned preview — Phoenix mainnet acceptance of vault credit needs a Phoenix integration. Demo vault values tokens in-wallet; production vault is an SPL vault account (transfer proven on devnet). Liquidation prices are estimates. Demo market PDA: <code>{DEMO_MARKET_PDA}</code></p>
+      <p className="small">Devnet only, $0 mainnet spend. Perp leg is an unsigned preview — Phoenix mainnet acceptance of vault credit needs a Phoenix integration. The vault lock is real: tokens move to the vault account on-chain and cannot be sold while locked (haircut fixed at 30% + expiry add-on); the vault is custodial on devnet — per-user PDA vault program is the mainnet design. Keeper is a browser simulation. Liquidation prices are estimates. Demo market PDA: <code>{DEMO_MARKET_PDA}</code></p>
     </section>
   );
 }
 
 export default function Page() {
-  const { client, connection, publicKey, balances, status, error, refresh, retryFunding } = useBurnerWallet({ storageKey: "onemargin" });
+  const { client, connection, publicKey, keypair, balances, status, error, refresh, retryFunding } = useBurnerWallet({ storageKey: "onemargin" });
   const { markets, loading, err, load } = useMarkets(client);
   const { mark, err: markErr, reload: reloadMark } = usePhoenixMark();
   const { stats, loading: statsLoading, err: statsErr, source: statsSource, load: loadStats } = useStats(client, connection);
@@ -568,7 +597,10 @@ export default function Page() {
   const [busy, setBusy] = useState("");
   const [amount, setAmount] = useState(5);
   const [custom, setCustom] = useState("");
-  const [haircut, setHaircut] = useState(0.3);
+  const haircut = BASE_HAIRCUT; // fixed protocol parameter — not user-settable
+  const [locks, setLocks] = useState<LockRecord[]>([]);
+  const [busyLock, setBusyLock] = useState("");
+  const [vaultBal, setVaultBal] = useState({ yes: 0, no: 0 });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [positions, setPositions] = useState<PreviewPosition[]>([]);
@@ -591,11 +623,41 @@ export default function Page() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 9000);
   }, []);
   const yesPrice = picked ? marketState(picked.account).price : 0.5;
-  const gross = valueCollateral(pos.yes, yesPrice).grossUsd + valueCollateral(pos.no, 1 - yesPrice).grossUsd;
   const secsLeft = picked ? Math.max(0, picked.account.endTs.toNumber() - Math.floor(Date.now() / 1000)) : 86400 * 3;
   const addOn = expiryAddOn(secsLeft);
   const effHaircut = effectiveHaircut(haircut, secsLeft);
-  const credit = gross * (1 - effHaircut);
+  // Credit comes ONLY from tokens actually locked in the vault (confirmed
+  // on-chain transfers), valued at each market's live AMM price with that
+  // market's own effective haircut. Unlocked wallet balance earns nothing.
+  const lockPrice = (l: LockRecord) => {
+    const row = markets.find((m) => m.pda === l.market);
+    return row ? marketState(row.account).price : null;
+  };
+  const lockSecsLeft = (l: LockRecord) => {
+    const row = markets.find((m) => m.pda === l.market);
+    return row ? Math.max(0, row.account.endTs.toNumber() - Math.floor(Date.now() / 1000)) : 0;
+  };
+  const gross = locks.reduce((a, l) => {
+    const px = lockPrice(l);
+    return px === null ? a : a + valueCollateral(l.yes, px).grossUsd + valueCollateral(l.no, 1 - px).grossUsd;
+  }, 0);
+  const credit = locks.reduce((a, l) => {
+    const px = lockPrice(l);
+    if (px === null) return a;
+    const g = valueCollateral(l.yes, px).grossUsd + valueCollateral(l.no, 1 - px).grossUsd;
+    return a + g * (1 - effectiveHaircut(BASE_HAIRCUT, lockSecsLeft(l)));
+  }, 0);
+  const pickedLock = picked ? locks.find((l) => l.market === picked.pda) ?? null : null;
+  const lockedPdas = locks.map((l) => l.market);
+  useEffect(() => { if (publicKey) setLocks(loadLocks(publicKey.toBase58())); }, [publicKey]);
+  useEffect(() => {
+    if (!picked) return;
+    let live = true;
+    readVaultBalances(connection, picked.account.yesMint, picked.account.noMint)
+      .then((b) => { if (live) setVaultBal(b); })
+      .catch(() => { /* vault ATA may not exist yet */ });
+    return () => { live = false; };
+  }, [picked, connection, locks]);
   const amtUsd = custom ? Number(custom) || 0 : amount;
 
   const readPos = useCallback(async (r: MarketRow) => {
@@ -656,6 +718,49 @@ export default function Page() {
     setPositions([]);
   };
 
+  const onLock = async () => {
+    if (!keypair || !picked) { toast("Wallet not ready yet", undefined, true); return; }
+    setBusyLock("Locking on-chain…");
+    try {
+      const rec = await lockCollateral(connection, keypair, {
+        pda: picked.pda, name: decodeName(picked.account),
+        yesMint: picked.account.yesMint, noMint: picked.account.noMint,
+      });
+      setLocks((ls) => {
+        const prev = ls.find((l) => l.market === rec.market);
+        const merged: LockRecord = prev
+          ? { ...rec, yes: prev.yes + rec.yes, no: prev.no + rec.no, yesRaw: (BigInt(prev.yesRaw) + BigInt(rec.yesRaw)).toString(), noRaw: (BigInt(prev.noRaw) + BigInt(rec.noRaw)).toString() }
+          : rec;
+        const next = [...ls.filter((l) => l.market !== rec.market), merged];
+        if (publicKey) saveLocks(publicKey.toBase58(), next);
+        return next;
+      });
+      toast(`Locked ${fmt(rec.yes, 4)} YES + ${fmt(rec.no, 4)} NO in vault — credit active`, rec.tx);
+      setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: rec.marketName, side: "Lock collateral", amount: `${fmt(rec.yes, 4)} YES / ${fmt(rec.no, 4)} NO`, tx: rec.tx }, ...a]);
+      await refresh(); await readPos(picked);
+    } catch (e) {
+      toast(`Lock failed: ${String(e).replace(/^Error:\s*/, "").slice(0, 140)}`, undefined, true);
+    } finally { setBusyLock(""); }
+  };
+  const onWithdraw = async (lock: LockRecord) => {
+    if (!keypair) { toast("Wallet not ready yet", undefined, true); return; }
+    if (positions.length > 0) { toast("Close all perp positions before withdrawing collateral", undefined, true); return; }
+    setBusyLock("Releasing…");
+    try {
+      const sig = await requestRelease(keypair, lock);
+      setLocks((ls) => {
+        const next = ls.filter((l) => l.market !== lock.market);
+        if (publicKey) saveLocks(publicKey.toBase58(), next);
+        return next;
+      });
+      toast(`Withdrawn: ${fmt(lock.yes, 4)} YES + ${fmt(lock.no, 4)} NO back in wallet`, sig);
+      setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: lock.marketName, side: "Withdraw collateral", amount: `${fmt(lock.yes, 4)} YES / ${fmt(lock.no, 4)} NO`, tx: sig }, ...a]);
+      await refresh(); if (picked) await readPos(picked);
+    } catch (e) {
+      toast(`Withdraw failed: ${String(e).replace(/^Error:\s*/, "").slice(0, 140)}`, undefined, true);
+    } finally { setBusyLock(""); }
+  };
+
   const quoteText = useMemo(() => {
     if (!picked || amtUsd <= 0) return "";
     try {
@@ -669,6 +774,9 @@ export default function Page() {
 
   const onTrade = async (r: MarketRow, dir: SwapDirection) => {
     if (!client || amtUsd <= 0) { toast("Set a trade amount first", undefined, true); return; }
+    if ((dir === "yesToUsdc" || dir === "noToUsdc") && lockedPdas.includes(r.pda)) {
+      toast("Locked in vault — close perp positions and withdraw first", undefined, true); return;
+    }
     const label = { usdcToYes: "Buy YES", usdcToNo: "Buy NO", yesToUsdc: "Sell YES", noToUsdc: "Sell NO", yesToNo: "YES→NO", noToYes: "NO→YES" }[dir];
     setBusy(`${label} $${fmt(amtUsd)}…`);
     try {
@@ -706,7 +814,7 @@ export default function Page() {
         <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
         <PositionsTabs holdings={holdings} baseHaircut={haircut} positions={positions} mark={mark} credit={credit} realizedPnl={realizedPnl}
           onClose={closePosition} onCloseAll={closeAllPositions}
-          vault={<VaultSection yes={pos.yes} no={pos.no} yesPrice={yesPrice} haircut={haircut} setHaircut={setHaircut} addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} toast={(t) => toast(t)} />} />
+          vault={<VaultSection marketName={picked ? decodeName(picked.account) : ""} yes={pos.yes} no={pos.no} yesPrice={yesPrice} lock={pickedLock} locks={locks} vaultYes={vaultBal.yes} vaultNo={vaultBal.no} addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} totalCredit={credit} busyLock={busyLock} positionsOpen={positions.length} onLock={onLock} onWithdraw={onWithdraw} toast={(t) => toast(t)} />} />
         <TractionSection stats={stats} loading={statsLoading} err={statsErr} source={statsSource} onRefresh={loadStats} />
         {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
         {balances && balances.sol < 0.003 && status !== "funding" && (
@@ -723,7 +831,7 @@ export default function Page() {
         )}
         <MarketsSection rows={markets} loading={loading} err={err} picked={picked?.pda ?? ""} busy={busy}
           amount={amount} setAmount={setAmount} custom={custom} setCustom={setCustom}
-          onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} baseHaircut={haircut} />
+          onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} baseHaircut={haircut} lockedPdas={lockedPdas} />
         <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={toast}
           positions={positions} onOpen={openPosition} />
         <HealthSection credit={credit} mark={mark} gross={gross} baseHaircut={haircut} secsLeft={secsLeft} positions={positions} realizedPnl={realizedPnl} />

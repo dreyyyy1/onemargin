@@ -19,6 +19,12 @@
  * -> $50 collateral = $15 credit (vs $35 with >24h to expiry).
  */
 export const EXPIRY_CAP = 0.9; // effective haircut never exceeds 90%
+/**
+ * Fixed protocol haircut. NOT user-settable: credit = gross × (1 − effective),
+ * effective = BASE_HAIRCUT + expiryAddOn (deterministic ramp, capped at 90%).
+ * On mainnet this lives in the vault program as a governed parameter.
+ */
+export const BASE_HAIRCUT = 0.3;
 const DAY = 86400;
 const HOUR = 3600;
 

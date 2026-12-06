@@ -20,9 +20,9 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://onemargin.verc
    "Buy five dollars of YES on the seeded market. The YES price moves on the pm-AMM curve."
    Show: Buy $5 YES on demo market, YES price before/after, YES balance appears.
 
-4. **(0:50) Vault — margin credit appears**
-   "The vault values those YES tokens at the live AMM price, minus a thirty percent haircut. Margin credit appears — without selling the prediction position."
-   Show: Vault section valuation (tokens × price → gross → credit). Reference verified proof math: $50 → 118.21 YES at 20% → $16.55 credit; use the actual demo amount traded on screen.
+4. **(0:50) Vault lock — margin credit appears**
+   "Locking transfers those YES tokens to the vault account on-chain — they cannot be sold while locked. The vault values them at the live AMM price, minus a fixed thirty percent haircut, and margin credit appears only after the transfer confirms — without selling the prediction position."
+   Show: tap **Lock collateral** → lock tx Solscan link → Sell buttons disable → Vault section valuation (locked tokens × price → gross → credit). Reference verified proof math: $50 → 118.21 YES at 20% → $16.55 credit; use the actual demo amount traded on screen.
 
 5. **(1:10) Perp preview — honest limit said out loud**
    "Open a Phoenix perp preview against that credit at the live Phoenix SOL mark. Honest limit: this is an unsigned preview — Phoenix mainnet needs an integration to accept vault credit."
