@@ -7,7 +7,7 @@ import { useBurnerWallet } from "../lib/useBurnerWallet";
 import { marketState, minOutput, quoteSwap } from "../lib/pm-amm-helpers";
 import { fmt, perpPreview, simulateHealth, valueCollateral } from "../lib/onemargin";
 import { BASE_HAIRCUT, creditAt, effectiveHaircut, expiryAddOn, expiryBucket, runKeeperSim, runKeeperSimMulti } from "../lib/risk";
-import { loadLocks, lockCollateral, readVaultBalances, requestRelease, saveLocks } from "../lib/vault";
+import { LOCK_PROGRAM_ADDR, loadLocks, lockCollateral, readProgramVaultBalances, releaseLock, saveLocks, setCreditInUse, syncLocksFromChain } from "../lib/vault";
 import type { LockRecord } from "../lib/vault";
 import { MAX_POSITIONS, combinedHealth, positionLiq, positionPnl, positionPnlPct, totalMargin, totalNotional, totalUPnl } from "../lib/positions";
 import type { PreviewPosition } from "../lib/positions";
@@ -20,7 +20,7 @@ type Toast = { id: number; text: string; tx?: string; err?: boolean };
 type Activity = { time: string; market: string; side: string; amount: string; tx?: string };
 const DEMO_URL = "https://dreyyyy1.github.io/onemargin/";
 const REPO_URL = "https://github.com/dreyyyy1/onemargin";
-const VAULT_ADDR = "EjnDEJnwCZBzB2Wz7bJ26u6U8yRLwYZmSbZY1vcitxsw";
+const VAULT_ADDR = LOCK_PROGRAM_ADDR; // onemargin_lock program (per-user PDA vaults)
 const BUILDER_ADDR = "7fWB8mScBAFEQgEqjAjxVQxj7wiBAw4a98GKtzrFeGLL";
 const decodeName = (m: MarketAccount) => Buffer.from(m.name).toString().replace(/\0/g, "");
 const short = (a: string) => (a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
@@ -243,7 +243,7 @@ function MarketsSection(p: {
               <button className="red" disabled={!!p.busy} onClick={() => p.onTrade(r, "usdcToNo")}>Buy NO</button>
               <button className="ghost" disabled={!!p.busy || p.lockedPdas.includes(r.pda)} title={p.lockedPdas.includes(r.pda) ? "Locked in vault — close perp positions and withdraw first" : undefined} onClick={() => p.onTrade(r, "yesToUsdc")}>Sell YES</button>
               <button className="ghost" disabled={!!p.busy || p.lockedPdas.includes(r.pda)} title={p.lockedPdas.includes(r.pda) ? "Locked in vault — close perp positions and withdraw first" : undefined} onClick={() => p.onTrade(r, "noToUsdc")}>Sell NO</button>
-              {p.lockedPdas.includes(r.pda) && <span className="pill" title="Tokens are in the vault account; they cannot be sold while locked">🔒 Locked</span>}
+              {p.lockedPdas.includes(r.pda) && <span className="pill" title="Tokens are in your program vault (PDA); they cannot be sold while locked">🔒 Locked</span>}
             </div></td>
           </tr>); })}
       </tbody></table>
@@ -275,14 +275,14 @@ function VaultSection(p: {
         {p.lock
           ? <span className="pill" style={{ color: "var(--green)", borderColor: "var(--green)" }}>🔒 Locked on-chain</span>
           : <span className="pill">Not locked</span>}</div>
-      <p className="small">Locking transfers your YES/NO tokens to the vault account on devnet — while locked you hold 0 and <b>cannot sell them</b>. Credit appears only after the transfer confirms. Custodial devnet vault; per-user PDA vault program is the mainnet design (README roadmap). Phoenix box stays a preview until Phoenix accepts vault credit.</p>
+      <p className="small">Locking calls the OneMargin lock program: your YES/NO tokens move into your per-user PDA vault on devnet — while locked you hold 0 and <b>cannot sell them</b>. Credit appears only after the lock confirms, computed from the on-chain LockRecord. <b>Locked in program vault (PDA) — no server key</b> can move these tokens; the program refuses release while credit is in use. Phoenix box stays a preview until Phoenix accepts vault credit.</p>
       <div className="row" style={{ margin: "10px 0" }}>
         <button className="green" disabled={!canLock} onClick={p.onLock}>{p.busyLock ? p.busyLock : `🔒 Lock collateral (${p.marketName ? "selected market" : "pick a market"})`}</button>
-        {p.lock && <button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first" : undefined} onClick={() => p.onWithdraw(p.lock!)}>Withdraw (signed release)</button>}
-        {p.lock && p.positionsOpen > 0 && <span className="small">Withdraw blocked: {p.positionsOpen} perp position(s) open — close them first.</span>}
+        {p.lock && <button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first — the program refuses release while credit is in use" : undefined} onClick={() => p.onWithdraw(p.lock!)}>Withdraw (program release)</button>}
+        {p.lock && p.positionsOpen > 0 && <span className="small">Withdraw blocked: {p.positionsOpen} perp position(s) open — credit is flagged in use on-chain, so the program would refuse release. Close them first.</span>}
         {!p.lock && (p.yes + p.no) <= 0 && <span className="small">Buy YES/NO first, then lock.</span>}
       </div>
-      {p.lock && <p className="small">Lock tx: <a href={solscanTx(p.lock.tx)} target="_blank" rel="noreferrer">{short(p.lock.tx)} ↗</a> · locked {new Date(p.lock.time).toLocaleTimeString()} · vault holds YES {fmt(p.vaultYes, 4)} / NO {fmt(p.vaultNo, 4)} for this market (all users).</p>}
+      {p.lock && <p className="small">{p.lock.tx && <>Lock tx: <a href={solscanTx(p.lock.tx)} target="_blank" rel="noreferrer">{short(p.lock.tx)} ↗</a> · locked {new Date(p.lock.time).toLocaleTimeString()} · </>}your program vault holds YES {fmt(p.vaultYes, 4)} / NO {fmt(p.vaultNo, 4)} for this market.</p>}
       <div className="kv" style={{ marginTop: 10 }}>
         <span>Unlocked in wallet: YES {fmt(p.yes, 4)} · NO {fmt(p.no, 4)}</span><span>not credited</span>
         <span>Locked YES {fmt(lockedYes, 4)} × ${fmt(p.yesPrice, 4)}</span><span>${fmt(yv.grossUsd)} gross</span>
@@ -309,9 +309,9 @@ function VaultSection(p: {
         </tbody></table>
       </>}
       <div className="row">
-        <button className="ghost" onClick={() => copy(VAULT_ADDR, "Vault address")}>Copy vault address</button>
+        <button className="ghost" onClick={() => copy(VAULT_ADDR, "Lock program ID")}>Copy lock program ID</button>
         <button className="ghost" onClick={() => copy(BUILDER_ADDR, "Builder address")}>Copy builder address</button>
-        <a href={solscanAcct(VAULT_ADDR)} target="_blank" rel="noreferrer"><button className="ghost">Vault on Solscan ↗</button></a>
+        <a href={solscanAcct(VAULT_ADDR)} target="_blank" rel="noreferrer"><button className="ghost">Lock program on Solscan ↗</button></a>
       </div>
     </div>
   );
@@ -578,11 +578,11 @@ function HowSection() {
     <section className="card" id="how"><h2>How it works</h2>
       <div className="grid3">
         <div><h3>1 · Buy YES/NO</h3><p className="small">Trade binary outcome tokens on PREDICT pm-AMM (devnet mUSDC, burner wallet). 1 winning token = 1 USDC at settlement.</p></div>
-        <div><h3>2 · Lock → credit</h3><p className="small">Outcome tokens are standard SPL tokens. Locking transfers them to the vault account on-chain — you cannot sell them while locked. Credit = locked value at live AMM price minus the fixed 30% haircut (plus expiry add-on 0% → +50% as settlement nears, so credit decays before collateral can gap to $0), and appears only after the transfer confirms.</p></div>
+        <div><h3>2 · Lock → credit</h3><p className="small">Outcome tokens are standard SPL tokens. Locking calls the OneMargin lock program, which moves them into your per-user PDA vault — you cannot sell them while locked, and no server key can move them. Credit = locked value (read from the on-chain LockRecord) at live AMM price minus the fixed 30% haircut (plus expiry add-on 0% → +50% as settlement nears, so credit decays before collateral can gap to $0), and appears only after the lock confirms. The program refuses release while credit is flagged in use.</p></div>
         <div><h3>3 · Perp + keeper</h3><p className="small">Preview multiple Phoenix perp positions against that credit under one combined health factor — margin is shared, so each new position draws from the same available credit. If health drops, the keeper sells prediction collateral first, then closes positions worst-first.</p></div>
       </div>
       <h3>Honest limits</h3>
-      <p className="small">Devnet only, $0 mainnet spend. Perp leg is an unsigned preview — Phoenix mainnet acceptance of vault credit needs a Phoenix integration. The vault lock is real: tokens move to the vault account on-chain and cannot be sold while locked (haircut fixed at 30% + expiry add-on); the vault is custodial on devnet — per-user PDA vault program is the mainnet design. Keeper is a browser simulation. Liquidation prices are estimates. Demo market PDA: <code>{DEMO_MARKET_PDA}</code></p>
+      <p className="small">Devnet only, $0 mainnet spend. Perp leg is an unsigned preview — Phoenix mainnet acceptance of vault credit needs a Phoenix integration. The vault lock is real and program-enforced: tokens move into your per-user PDA vault via the OneMargin lock program (<code>{LOCK_PROGRAM_ADDR}</code>) and cannot be sold while locked (haircut fixed at 30% + expiry add-on); the program refuses release while credit is flagged in use — the flag is set by the app because preview positions are off-chain. Keeper is a browser simulation. Liquidation prices are estimates. Demo market PDA: <code>{DEMO_MARKET_PDA}</code></p>
     </section>
   );
 }
@@ -649,15 +649,29 @@ export default function Page() {
   }, 0);
   const pickedLock = picked ? locks.find((l) => l.market === picked.pda) ?? null : null;
   const lockedPdas = locks.map((l) => l.market);
-  useEffect(() => { if (publicKey) setLocks(loadLocks(publicKey.toBase58())); }, [publicKey]);
+  // Locks come from chain (LockRecord PDAs are the source of truth);
+  // localStorage is only a display cache for tx signatures/times.
   useEffect(() => {
-    if (!picked) return;
+    if (!publicKey || markets.length === 0 || busyLock) return;
     let live = true;
-    readVaultBalances(connection, picked.account.yesMint, picked.account.noMint)
+    syncLocksFromChain(
+      connection,
+      publicKey,
+      markets.map((m) => ({ pda: m.pda, name: decodeName(m.account), yesMint: m.account.yesMint, noMint: m.account.noMint })),
+      loadLocks(publicKey.toBase58()),
+    )
+      .then((ls) => { if (live) { setLocks(ls); saveLocks(publicKey.toBase58(), ls); } })
+      .catch(() => { /* RPC busy — keep cache */ if (live) setLocks(loadLocks(publicKey.toBase58())); });
+    return () => { live = false; };
+  }, [publicKey, markets, connection, busyLock]);
+  useEffect(() => {
+    if (!picked || !publicKey) return;
+    let live = true;
+    readProgramVaultBalances(connection, publicKey, new PublicKey(picked.pda), picked.account.yesMint, picked.account.noMint)
       .then((b) => { if (live) setVaultBal(b); })
       .catch(() => { /* vault ATA may not exist yet */ });
     return () => { live = false; };
-  }, [picked, connection, locks]);
+  }, [picked, connection, locks, publicKey]);
   const amtUsd = custom ? Number(custom) || 0 : amount;
 
   const readPos = useCallback(async (r: MarketRow) => {
@@ -690,8 +704,19 @@ export default function Page() {
 
   const logPreview = (sideLabel: string, amount: string) =>
     setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: "SOL perp (preview)", side: sideLabel, amount }, ...a]);
-  const openPosition = (side: "long" | "short", lev: number, margin: number) => {
+  const openPosition = async (side: "long" | "short", lev: number, margin: number) => {
     if (!mark) { toast("Phoenix mark unavailable — retry in a few seconds", undefined, true); return; }
+    // First position: flag credit as in-use on-chain so the lock program
+    // refuses any release while positions are open.
+    if (positions.length === 0 && locks.length > 0 && keypair) {
+      try {
+        const sig = await setCreditInUse(connection, keypair, locks, true, credit);
+        if (sig) setLocks((ls) => ls.map((l) => ({ ...l, creditInUse: true })));
+      } catch (e) {
+        toast(`Could not flag credit in use on-chain: ${String(e).replace(/^Error:\s*/, "").slice(0, 120)}`, undefined, true);
+        return;
+      }
+    }
     const pos: PreviewPosition = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, side, leverage: lev,
       marginUsd: margin, notionalUsd: margin * lev, entryMark: mark, openedAt: Date.now(),
@@ -700,14 +725,25 @@ export default function Page() {
     toast(`Preview ${side} opened: $${fmt(pos.notionalUsd)} notional at ${lev}x, margin $${fmt(margin)} (unsigned)`);
     logPreview(`Open ${side} ${lev}x (preview)`, `$${fmt(margin)} margin`);
   };
+  const clearCreditFlagIfIdle = async (remaining: number) => {
+    if (remaining > 0 || locks.length === 0 || !keypair) return;
+    try {
+      const sig = await setCreditInUse(connection, keypair, locks, false, 0);
+      if (sig) setLocks((ls) => ls.map((l) => ({ ...l, creditInUse: false })));
+    } catch (e) {
+      toast(`Positions closed, but clearing the on-chain credit flag failed: ${String(e).replace(/^Error:\s*/, "").slice(0, 120)} — withdraw will retry`, undefined, true);
+    }
+  };
   const closePosition = (id: string) => {
     const pos = positions.find((x) => x.id === id);
     if (!pos || !mark) return;
     const pnl = positionPnl(pos, mark);
-    setPositions((ps) => ps.filter((x) => x.id !== id));
+    const remaining = positions.filter((x) => x.id !== id);
+    setPositions(remaining);
     setRealizedPnl((r) => r + pnl);
     toast(`Preview ${pos.side} ${pos.leverage}x closed: realized PnL $${fmt(pnl)} (unsigned)`);
     logPreview(`Close ${pos.side} ${pos.leverage}x (preview)`, `PnL $${fmt(pnl)}`);
+    void clearCreditFlagIfIdle(remaining.length);
   };
   const closeAllPositions = () => {
     if (!mark || positions.length === 0) return;
@@ -716,6 +752,7 @@ export default function Page() {
     toast(`Closed all ${positions.length} preview position(s): realized PnL $${fmt(pnl)} (unsigned)`);
     logPreview(`Close all ${positions.length} (preview)`, `PnL $${fmt(pnl)}`);
     setPositions([]);
+    void clearCreditFlagIfIdle(0);
   };
 
   const onLock = async () => {
@@ -744,10 +781,10 @@ export default function Page() {
   };
   const onWithdraw = async (lock: LockRecord) => {
     if (!keypair) { toast("Wallet not ready yet", undefined, true); return; }
-    if (positions.length > 0) { toast("Close all perp positions before withdrawing collateral", undefined, true); return; }
-    setBusyLock("Releasing…");
+    if (positions.length > 0) { toast("Close all perp positions first — the lock program refuses release while credit is in use", undefined, true); return; }
+    setBusyLock("Releasing via program…");
     try {
-      const sig = await requestRelease(keypair, lock);
+      const sig = await releaseLock(connection, keypair, lock);
       setLocks((ls) => {
         const next = ls.filter((l) => l.market !== lock.market);
         if (publicKey) saveLocks(publicKey.toBase58(), next);
@@ -841,7 +878,7 @@ export default function Page() {
         </div>
         <HowSection />
         <footer>
-          OneMargin · Solana devnet only · pm-AMM program <code>GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y</code> · mUSDC <code>3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ</code><br />
+          OneMargin · Solana devnet only · pm-AMM program <code>GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y</code> · lock program <code>{LOCK_PROGRAM_ADDR}</code> · mUSDC <code>3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ</code><br />
           <a href={REPO_URL} target="_blank" rel="noreferrer">GitHub repo</a> · <a href={solscanAcct(TRACTION_MARKET_PDA)} target="_blank" rel="noreferrer">Dec 8 traction market</a> · Built for Solana Perps &amp; Prediction Markets Hackathon (closes Dec 8, 22:00 WAT).
         </footer>
       </div>
