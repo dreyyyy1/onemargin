@@ -4,7 +4,7 @@ import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { fetchStats } from "../../../lib/stats";
 import type { MarketRef, StatsResponse } from "../../../lib/stats";
-import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../../../lib/config";
+import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../../../lib/config";
 
 /**
  * Public traction stats for judges: real on-chain trades on the seeded
@@ -43,6 +43,7 @@ export async function GET() {
   const refs: MarketRef[] = [
     { pda: TRACTION_MARKET_PDA, name: TRACTION_MARKET_NAME },
     { pda: DEMO_MARKET_PDA, name: DEMO_MARKET_NAME },
+    { pda: PRIZE_MARKET_PDA, name: PRIZE_MARKET_NAME },
   ].filter((r) => r.pda);
   let lastErr: unknown;
   for (const rpc of RPCS) {

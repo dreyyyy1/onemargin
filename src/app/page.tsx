@@ -11,7 +11,7 @@ import { MAX_POSITIONS, combinedHealth, positionLiq, positionPnl, positionPnlPct
 import type { PreviewPosition } from "../lib/positions";
 import { fetchStats } from "../lib/stats";
 import type { MarketRef, StatsResponse } from "../lib/stats";
-import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
+import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
 
 type MarketRow = { pda: string; account: MarketAccount };
 type Toast = { id: number; text: string; tx?: string; err?: boolean };
@@ -66,7 +66,7 @@ function useMarkets(client: ReturnType<typeof useBurnerWallet>["client"]) {
       const now = Math.floor(Date.now() / 1000);
       const live = all.filter((r) => !r.account.resolved && r.account.endTs.toNumber() > now);
       const seeded = SEEDED_MARKET_PDAS.map((p) => live.find((r) => r.pda === p)).filter(Boolean) as MarketRow[];
-      const rest = live.filter((r) => !SEEDED_MARKET_PDAS.includes(r.pda));
+      const rest = live.filter((r) => !SEEDED_MARKET_PDAS.includes(r.pda) && !decodeName(r.account).toLowerCase().includes("capmarkets"));
       setMarkets([...seeded, ...rest].slice(0, 20));
     } catch (e) { setErr(String(e)); } finally { setLoading(false); }
   }, [client]);
@@ -134,6 +134,7 @@ function useStats(client: BurnerClient, connection: BurnerConn) {
         const refs: MarketRef[] = [
           { pda: TRACTION_MARKET_PDA, name: TRACTION_MARKET_NAME },
           { pda: DEMO_MARKET_PDA, name: DEMO_MARKET_NAME },
+          { pda: PRIZE_MARKET_PDA, name: PRIZE_MARKET_NAME },
         ].filter((r) => r.pda);
         const withMints = await Promise.all(refs.map(async (r) => {
           const acct = client ? await client.fetchMarket(new PublicKey(r.pda)).catch(() => null) : null;
