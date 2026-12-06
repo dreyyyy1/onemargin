@@ -13,6 +13,8 @@ import { MAX_POSITIONS, combinedHealth, positionLiq, positionPnl, positionPnlPct
 import type { PreviewPosition } from "../lib/positions";
 import { fetchStats } from "../lib/stats";
 import type { MarketRef, StatsResponse } from "../lib/stats";
+import { deserializeMarket } from "../lib/market-serialize";
+import type { MarketsApiResponse } from "../lib/market-serialize";
 import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
 
 type MarketRow = { pda: string; account: MarketAccount };
@@ -52,28 +54,68 @@ function usePhoenixMark() {
   return { mark, err, reload: load };
 }
 
+/** fetch() with a hard timeout so a hung RPC-backed route can't stall the UI. */
+async function fetchJsonTimeout(url: string, ms: number): Promise<unknown> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, { signal: ctl.signal });
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
 function useMarkets(client: ReturnType<typeof useBurnerWallet>["client"]) {
   const [markets, setMarkets] = useState<MarketRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
+  const [retrying, setRetrying] = useState(false);
   const load = useCallback(async () => {
-    if (!client) return;
     setLoading(true); setErr("");
-    try {
-      // SDK returns { publicKey, account }[] — map to { pda, account }.
-      // (Casting straight to {pda} left pda undefined -> new PublicKey(undefined)
-      // threw "Cannot read properties of undefined (reading '_bn')" on every trade.)
-      const raw = await client.fetchAllMarkets(443);
-      const all: MarketRow[] = raw.map((r) => ({ pda: r.publicKey.toBase58(), account: r.account }));
+    const apply = (all: MarketRow[]) => {
       const now = Math.floor(Date.now() / 1000);
       const live = all.filter((r) => !r.account.resolved && r.account.endTs.toNumber() > now);
       const seeded = SEEDED_MARKET_PDAS.map((p) => live.find((r) => r.pda === p)).filter(Boolean) as MarketRow[];
       const rest = live.filter((r) => !SEEDED_MARKET_PDAS.includes(r.pda) && !decodeName(r.account).toLowerCase().includes("capmarkets"));
       setMarkets([...seeded, ...rest].slice(0, 20));
-    } catch (e) { setErr(String(e)); } finally { setLoading(false); }
+    };
+    try {
+      // Fast path: server-side /api/markets (cached, seeded first). Phones
+      // should never fire getProgramAccounts at the public RPC themselves.
+      const d = (await fetchJsonTimeout("/api/markets", 20_000)) as MarketsApiResponse;
+      if (Array.isArray(d.markets) && d.markets.length > 0) {
+        apply(d.markets.map((m) => ({ pda: m.pda, account: deserializeMarket(m.account) })));
+        setRetrying(false);
+        return;
+      }
+      throw new Error("markets API empty");
+    } catch {
+      // Fallback: direct SDK read (static GitHub Pages hosting has no API).
+      if (!client) { setErr("Markets unavailable — RPC busy."); setRetrying(true); return; }
+      try {
+        // SDK returns { publicKey, account }[] — map to { pda, account }.
+        // (Casting straight to {pda} left pda undefined -> new PublicKey(undefined)
+        // threw "Cannot read properties of undefined (reading '_bn')" on every trade.)
+        const raw = await client.fetchAllMarkets(443);
+        apply(raw.map((r) => ({ pda: r.publicKey.toBase58(), account: r.account })));
+        setRetrying(false);
+      } catch (e) {
+        // Keep any markets already on screen; flag retry instead of a dead list.
+        setErr(`Markets unavailable: ${String(e).slice(0, 120)}`);
+        setRetrying(true);
+      }
+    } finally { setLoading(false); }
   }, [client]);
   useEffect(() => { load(); }, [load]);
-  return { markets, loading, err, load };
+  // Auto-retry with backoff while we have nothing to show (mobile RPC stalls).
+  useEffect(() => {
+    if (!retrying || markets.length > 0) return;
+    let n = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => { n += 1; load(); if (n < 4) timer = setTimeout(tick, [6_000, 15_000, 35_000][n - 1] ?? 35_000); };
+    timer = setTimeout(tick, 6_000);
+    return () => clearTimeout(timer);
+  }, [retrying, markets.length, load]);
+  return { markets, loading, err, retrying, load };
 }
 
 function Header(p: { mark: number | null; addr: string; sol: number; usdc: number; status: string }) {
@@ -123,11 +165,19 @@ function useStats(client: BurnerClient, connection: BurnerConn) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [source, setSource] = useState("");
+  const [retrying, setRetrying] = useState(false);
   const load = useCallback(async () => {
     setLoading(true); setErr("");
     try {
-      const d = await fetch("/api/stats").then((r) => r.json());
-      if (d.totals) { setStats(d as StatsResponse); setSource("server"); return; }
+      // Hard timeout: the RPC-backed route can stall for minutes under
+      // throttling; never leave the section spinning forever.
+      const d = (await fetchJsonTimeout("/api/stats", 25_000)) as StatsResponse & { error?: string };
+      if (d.totals) {
+        setStats(d);
+        setSource(d.stale ? "server (cached — RPC busy)" : "server");
+        setRetrying(false);
+        return;
+      }
       throw new Error(d.error ?? "no stats");
     } catch {
       // Static hosting (GitHub Pages) has no /api/stats — read devnet RPC
@@ -142,12 +192,26 @@ function useStats(client: BurnerClient, connection: BurnerConn) {
           const acct = client ? await client.fetchMarket(new PublicKey(r.pda)).catch(() => null) : null;
           return acct ? { ...r, yesMint: acct.yesMint.toBase58(), noMint: acct.noMint.toBase58() } : r;
         }));
-        setStats(await fetchStats(connection, withMints, 50));
+        setStats(await fetchStats(connection, withMints, 40));
         setSource("browser RPC (static host)");
-      } catch (e) { setErr(`Stats unavailable: ${String(e).slice(0, 120)}`); }
+        setRetrying(false);
+      } catch (e) {
+        // Keep last good numbers on screen if we have any; retry in background.
+        setErr(`Stats unavailable: ${String(e).slice(0, 120)}`);
+        setRetrying(true);
+      }
     } finally { setLoading(false); }
   }, [client, connection]);
   useEffect(() => { load(); }, [load]);
+  // Auto-retry with backoff while stats are missing or stale.
+  useEffect(() => {
+    if (!retrying) return;
+    let n = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => { n += 1; load(); if (n < 3) timer = setTimeout(tick, [15_000, 40_000][n - 1] ?? 40_000); };
+    timer = setTimeout(tick, 15_000);
+    return () => clearTimeout(timer);
+  }, [retrying, load]);
   return { stats, loading, err, source, load };
 }
 
@@ -165,8 +229,10 @@ function TractionSection(p: { stats: StatsResponse | null; loading: boolean; err
     <section className="card" id="traction">
       <div className="between"><h2>Live traction — on-chain, public</h2><button className="ghost" onClick={p.onRefresh} disabled={p.loading}>{p.loading ? "Refreshing…" : "↻ Refresh"}</button></div>
       <p className="small">Real trades on the seeded markets, read from Solana devnet — visible to every visitor, not just your session. Internal wallets (builder/sponsor/vault/test) are labeled and excluded from the external count.</p>
-      {p.err && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
-      {p.loading && !t ? <><div className="skel" /><div className="skel" /></> : null}
+      {p.err && !t && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
+      {p.err && t && <p className="small warn">Live refresh failed (RPC busy) — showing last good numbers below. <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
+      {p.stats?.stale && <p className="small warn">Showing cached numbers from {ago(Math.floor(p.stats.generatedAt / 1000))} — devnet RPC is throttling; auto-refreshing in the background.</p>}
+      {p.loading && !t ? <><div className="skel" /><div className="skel" /><p className="small">Loading on-chain trades… (devnet RPC can be slow on mobile — this retries automatically)</p></> : null}
       {t && <>
         <div className="stats" style={{ margin: "14px 0" }}>
           <div className="stat"><div className="k">Total trades</div><div className="v">{t.trades}</div><div className="small">pm-AMM swaps, seeded markets</div></div>
@@ -174,7 +240,7 @@ function TractionSection(p: { stats: StatsResponse | null; loading: boolean; err
           <div className="stat"><div className="k">Volume (mUSDC)</div><div className="v">${fmt(t.volumeUsdc)}</div><div className="small">approx. — see method below</div></div>
           <div className="stat"><div className="k">Last trade</div><div className="v">{ago(t.lastTrade)}</div><div className="small">{t.lastTrade ? new Date(t.lastTrade * 1000).toLocaleString() : "no trades yet"}</div></div>
         </div>
-        <table><thead><tr><th>Time</th><th>Market</th><th>Trader</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
+        <div className="tableScroll"><table><thead><tr><th>Time</th><th>Market</th><th>Trader</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
           {p.stats!.recent.map((r) => (
             <tr key={r.signature}>
               <td>{r.time ? new Date(r.time * 1000).toLocaleTimeString() : "—"}</td>
@@ -184,7 +250,7 @@ function TractionSection(p: { stats: StatsResponse | null; loading: boolean; err
               <td>{r.volumeUsdc === null ? "—" : `$${fmt(r.volumeUsdc)}`}</td>
               <td><a href={solscanTx(r.signature)} target="_blank" rel="noreferrer">View ↗</a></td>
             </tr>))}
-        </tbody></table>
+        </tbody></table></div>
         {p.stats!.recent.length === 0 && <p className="small">No trades recorded yet on the seeded markets.</p>}
         <p className="small" style={{ marginTop: 10 }}>{p.stats!.method} Source: {p.source}. Per market: {p.stats!.markets.map((m) => `${m.name} — ${m.trades} trades, $${fmt(m.volumeUsdc)}`).join(" · ")}</p>
       </>}
@@ -199,7 +265,7 @@ function Toasts(p: { toasts: Toast[] }) {
 }
 
 function MarketsSection(p: {
-  rows: MarketRow[]; loading: boolean; err: string; picked: string; busy: string;
+  rows: MarketRow[]; loading: boolean; err: string; retrying?: boolean; picked: string; busy: string;
   amount: number; setAmount: (n: number) => void; custom: string; setCustom: (s: string) => void;
   onPick: (r: MarketRow) => void; onTrade: (r: MarketRow, d: SwapDirection) => void; onRefresh: () => void;
   quote: string; baseHaircut: number; lockedPdas: string[];
@@ -227,10 +293,11 @@ function MarketsSection(p: {
         <span className="pill">Trade size: ${fmt(amt)}</span>
       </div>
       {p.quote && <div className="card" style={{ background: "#0a0f1c", padding: 12 }}><b>Quote preview:</b> <span className="small">{p.quote}</span></div>}
-      {p.err && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
-      {p.loading && rows.length === 0 ? <><div className="skel" /><div className="skel" /><div className="skel" /></> : null}
-      {!p.loading && rows.length === 0 && <p className="small">No live markets match. <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
-      <table><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Expiry haircut</th><th>Trade</th></tr></thead><tbody>
+      {p.err && rows.length === 0 && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
+      {p.retrying && rows.length === 0 && <p className="small warn">Devnet RPC is busy (rate-limited) — retrying automatically…</p>}
+      {p.loading && rows.length === 0 ? <><div className="skel" /><div className="skel" /><div className="skel" /><p className="small">Loading markets…</p></> : null}
+      {!p.loading && !p.retrying && rows.length === 0 && <p className="small">No live markets match. <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
+      <div className="tableScroll"><table><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Expiry haircut</th><th>Trade</th></tr></thead><tbody>
         {rows.map((r) => { const y = marketState(r.account).price * 100; const sLeft = Math.max(0, r.account.endTs.toNumber() - Math.floor(Date.now() / 1000)); const eff = Math.round(effectiveHaircut(p.baseHaircut, sLeft) * 100); const bucket = expiryBucket(sLeft); const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)"; return (
           <tr key={r.pda} className={p.picked === r.pda ? "sel" : undefined}>
             <td><b>{decodeName(r.account)}</b><br /><span className="small">{SEEDED_MARKET_PDAS.includes(r.pda) ? "★ Seeded · " : ""}<a href={solscanAcct(r.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
@@ -246,7 +313,7 @@ function MarketsSection(p: {
               {p.lockedPdas.includes(r.pda) && <span className="pill" title="Tokens are in your program vault (PDA); they cannot be sold while locked">🔒 Locked</span>}
             </div></td>
           </tr>); })}
-      </tbody></table>
+      </tbody></table></div>
       {p.busy && <p className="small">{p.busy}</p>}
     </section>
   );
@@ -300,13 +367,13 @@ function VaultSection(p: {
       <p className="small">Locked collateral mix: YES vs NO gross value.</p>
       {p.locks.length > 0 && <>
         <h4 style={{ margin: "10px 0 4px" }}>Your locks ({p.locks.length})</h4>
-        <table><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Lock tx</th><th /></tr></thead><tbody>
+        <div className="tableScroll"><table><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Lock tx</th><th /></tr></thead><tbody>
           {p.locks.map((l) => <tr key={l.market}>
             <td>{l.marketName}</td><td>{fmt(l.yes, 4)}</td><td>{fmt(l.no, 4)}</td>
             <td><a href={solscanTx(l.tx)} target="_blank" rel="noreferrer">View ↗</a></td>
             <td><button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first" : undefined} onClick={() => p.onWithdraw(l)}>Withdraw</button></td>
           </tr>)}
-        </tbody></table>
+        </tbody></table></div>
       </>}
       <div className="row">
         <button className="ghost" onClick={() => copy(VAULT_ADDR, "Lock program ID")}>Copy lock program ID</button>
@@ -462,8 +529,8 @@ function PerpSection(p: {
         <span>Liquidation ({side}, est.)</span><span>${fmt(liq)}</span>
         <span>Funding est. (1bp/h)</span><span>~${fmt(fundingDay)}/day</span>
       </div>
-      <table><thead><tr><th>SOL move</th><th>-20%</th><th>-10%</th><th>-5%</th><th>+5%</th><th>+10%</th><th>+20%</th></tr></thead>
-      <tbody><tr><td>uPnL ({side})</td>{[-20, -10, -5, 5, 10, 20].map((m) => { const v = prev.notionalUsd * (m / 100) * (side === "long" ? 1 : -1); return <td key={m} className={v >= 0 ? "good" : "bad"}>${fmt(v)}</td>; })}</tr></tbody></table>
+      <div className="tableScroll"><table><thead><tr><th>SOL move</th><th>-20%</th><th>-10%</th><th>-5%</th><th>+5%</th><th>+10%</th><th>+20%</th></tr></thead>
+      <tbody><tr><td>uPnL ({side})</td>{[-20, -10, -5, 5, 10, 20].map((m) => { const v = prev.notionalUsd * (m / 100) * (side === "long" ? 1 : -1); return <td key={m} className={v >= 0 ? "good" : "bad"}>${fmt(v)}</td>; })}</tr></tbody></table></div>
       <div className="row" style={{ marginTop: 12 }}>
         <button onClick={tryOpen}>Open preview position</button>
         <span className="pill badge">{p.positions.length} / {MAX_POSITIONS} open · adds a new position, keeps existing</span>
@@ -548,9 +615,9 @@ function ActivitySection(p: { items: Activity[]; clear: () => void }) {
   return (
     <section className="card"><div className="between"><h2>Your activity (this session)</h2><button className="ghost" onClick={p.clear} disabled={!p.items.length}>Clear history</button></div>
       {p.items.length === 0 ? <p className="small">No trades yet this session. Your buys/sells appear here with Solscan links; perp preview opens/closes are logged too (no tx — unsigned).</p> :
-        <table><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
+        <div className="tableScroll"><table><thead><tr><th>Time</th><th>Market</th><th>Side</th><th>Amount</th><th>Tx</th></tr></thead><tbody>
           {p.items.map((a, i) => <tr key={i}><td>{a.time}</td><td>{a.market}</td><td>{a.side}</td><td>{a.amount}</td><td>{a.tx ? <a href={solscanTx(a.tx)} target="_blank" rel="noreferrer">View ↗</a> : "—"}</td></tr>)}
-        </tbody></table>}
+        </tbody></table></div>}
     </section>
   );
 }
@@ -589,7 +656,7 @@ function HowSection() {
 
 export default function Page() {
   const { client, connection, publicKey, keypair, balances, status, error, refresh, retryFunding } = useBurnerWallet({ storageKey: "onemargin" });
-  const { markets, loading, err, load } = useMarkets(client);
+  const { markets, loading, err, retrying: marketsRetrying, load } = useMarkets(client);
   const { mark, err: markErr, reload: reloadMark } = usePhoenixMark();
   const { stats, loading: statsLoading, err: statsErr, source: statsSource, load: loadStats } = useStats(client, connection);
   const [picked, setPicked] = useState<MarketRow | null>(null);
@@ -866,7 +933,7 @@ export default function Page() {
             {publicKey && <p className="small">Burner: <code>{publicKey.toBase58()}</code></p>}
           </section>
         )}
-        <MarketsSection rows={markets} loading={loading} err={err} picked={picked?.pda ?? ""} busy={busy}
+        <MarketsSection rows={markets} loading={loading} err={err} retrying={marketsRetrying} picked={picked?.pda ?? ""} busy={busy}
           amount={amount} setAmount={setAmount} custom={custom} setCustom={setCustom}
           onPick={onPick} onTrade={onTrade} onRefresh={load} quote={quoteText} baseHaircut={haircut} lockedPdas={lockedPdas} />
         <PerpSection credit={credit} mark={mark} markErr={markErr} reloadMark={reloadMark} toast={toast}
