@@ -55,5 +55,23 @@ tr.sel{background:rgba(153,69,255,.10)}
 footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:36px;padding-top:18px;line-height:1.6}
 code{word-break:break-all}
 .tabbar{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+@media(max-width:640px){
+.wrap{padding:0 12px 60px}
+.topin{padding:10px 12px;gap:10px}
+.hero{padding:28px 0 6px}
+.hero h1{font-size:32px}
+.lede{font-size:16px}
+.stats{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat,.card{padding:14px}
+.stat .v{font-size:22px}
+h2{font-size:19px}
+table{font-size:13px}
+td,th{padding:8px 6px}
+.tableScroll table{min-width:520px}
+input,select{font-size:16px}
+.kv{font-size:13px}
+.ticker{margin-left:0}
+button{padding:9px 12px}
+}
 button.tabbtn{background:var(--panel2);border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:9px 16px;font-weight:650}
 button.tabbtn.on{background:linear-gradient(135deg,var(--purple),#6d28d9);border-color:var(--purple);color:#fff;box-shadow:0 0 0 1px rgba(153,69,255,.4)}
