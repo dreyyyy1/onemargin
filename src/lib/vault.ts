@@ -8,9 +8,11 @@
  *
  * Honest scope: the vault is a custodial devnet account (single keypair,
  * server-signed release). A per-user PDA vault in an Anchor program is
- * the mainnet design (see README roadmap). Release accounting is
- * demo-grade: the server checks the vault's on-chain balance covers the
- * signed release request; per-user on-chain accounting lands with PDAs.
+ * the mainnet design (see README roadmap). Release is chain-verified:
+ * the signed message binds wallet + market + exact mints + exact raw
+ * amounts + nonce, and the server re-derives locked amounts from the
+ * lock transactions on-chain (minus prior releases) before paying out —
+ * it never trusts amounts from the request alone.
  */
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import {
@@ -33,7 +35,8 @@ export interface LockRecord {
   noRaw: string;
   yes: number; // ui amounts
   no: number;
-  tx: string; // lock transfer signature
+  tx: string; // latest lock transfer signature
+  txs?: string[]; // ALL lock transfer signatures for this market (server verifies each on-chain)
   time: number; // ms epoch
 }
 
@@ -133,20 +136,30 @@ export async function lockCollateral(
     yes: yesBal.ui,
     no: noBal.ui,
     tx: sig,
+    txs: [sig],
     time: Date.now(),
   };
 }
 
-/** Signed release attestation: `onemargin-release:<wallet>:<market>:<ts>`. */
-export function signRelease(kp: Keypair, market: string): { message: string; signature: string } {
-  const message = `onemargin-release:${kp.publicKey.toBase58()}:${market}:${Math.floor(Date.now() / 1000)}`;
+/**
+ * Signed release attestation binding wallet + market + exact mints +
+ * exact raw amounts + nonce + timestamp:
+ * `onemargin-release:<wallet>:<market>:<yesMint>:<yesRaw>:<noMint>:<noRaw>:<nonce>:<ts>`
+ */
+export function signRelease(kp: Keypair, lock: LockRecord): { message: string; signature: string } {
+  const nonceBytes = new Uint8Array(16);
+  crypto.getRandomValues(nonceBytes);
+  const nonce = Array.from(nonceBytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const message =
+    `onemargin-release:${kp.publicKey.toBase58()}:${lock.market}:` +
+    `${lock.yesMint}:${lock.yesRaw}:${lock.noMint}:${lock.noRaw}:${nonce}:${Math.floor(Date.now() / 1000)}`;
   const sig = nacl.sign.detached(new TextEncoder().encode(message), kp.secretKey);
   return { message, signature: bs58.encode(sig) };
 }
 
 /** Ask the server to release a lock back to the burner. Throws on failure. */
 export async function requestRelease(kp: Keypair, lock: LockRecord): Promise<string> {
-  const { message, signature } = signRelease(kp, lock.market);
+  const { message, signature } = signRelease(kp, lock);
   const res = await fetch("/api/vault-release", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -157,6 +170,7 @@ export async function requestRelease(kp: Keypair, lock: LockRecord): Promise<str
       noMint: lock.noMint,
       yesRaw: lock.yesRaw,
       noRaw: lock.noRaw,
+      lockTxs: lock.txs ?? [lock.tx],
       message,
       signature,
     }),
