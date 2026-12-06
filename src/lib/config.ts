@@ -5,7 +5,7 @@
  * in the goal workspace); empty string = not seeded yet.
  */
 export const DEMO_MARKET_PDA =
-  process.env.NEXT_PUBLIC_DEMO_MARKET_PDA ?? "3QR57zLXnnsFFGqdqJHpUHB3WH98tr6DE2fJYWDhs8LV";
+  process.env.NEXT_PUBLIC_DEMO_MARKET_PDA ?? "Hp4CRgEicoy5797UahkSBQ5EGrAND4FywzcFWi3RXgzW";
 export const TRACTION_MARKET_PDA =
   process.env.NEXT_PUBLIC_TRACTION_MARKET_PDA ?? "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep";
 export const PRIZE_MARKET_PDA =
