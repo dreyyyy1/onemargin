@@ -58,6 +58,21 @@ The site's **Live traction** section (and `GET /api/stats` on Vercel) reads the 
 - Liquidation prices are preview estimates (0.5% maintenance assumption), not Phoenix's exact margin engine.
 - Devnet only. No mainnet funds, no mainnet keys. Burner keys live in `localStorage` — never use this pattern with real funds.
 
+## How OneMargin makes money
+
+**Today (devnet): no real revenue.** The demo runs on mock USDC, so nothing is collected. One stream is already structural, though: pm-AMM takes a 2% swap fee and gives 50% to the market creator — on every market OneMargin seeds, the creator earns 1% of the USDC leg of every trade. On mainnet that is real money from day one, with no extra code.
+
+**Mainnet revenue streams** (all figures are examples, not promises — none of these are live today):
+
+1. **Margin origination fee** — when credit is issued against locked tokens, take a small cut, e.g. 0.5–1% of the credit. $50 position → $35 credit → ~$0.35 to the house. The user still gets leverage against a prediction position they could not get anywhere else today.
+2. **Borrow interest** — credit is effectively a loan against the prediction position, so it carries an interest rate while open (standard margin lending). Part of that interest funds the insurance pool.
+3. **Liquidation fee** — when the keeper must sell collateral to protect a position, the house takes a fee on the liquidated amount, as on every perp venue.
+4. **Phoenix revenue share** — if Phoenix accepts vault credit (roadmap item 1 — requires a Phoenix agreement, not in place), perp volume routed through OneMargin earns a referral/builder share of Phoenix trading fees. At scale this is the largest stream: OneMargin brings leveraged flow Phoenix cannot collateralize itself.
+
+**How the house's risk is covered.** The 30% haircut means the house lends $35 against $50 of collateral; the expiry haircut ramp shrinks credit toward zero before resolution; the keeper sells the prediction collateral *first*, so losses land on the trader's equity before they can touch the house; and the insurance fund (fed by borrow interest + liquidation fees, roadmap item 11) is the backstop, not the first line of defense.
+
+In short: users get capital efficiency — a prediction position that also margins a perp — and the house earns creator fees + lending spread + liquidation fees + routed perp volume.
+
 ## Mainnet roadmap — limitations and fixes
 
 This build is devnet-only. Below is every known limitation of the current demo and exactly how it would be fixed on mainnet. Status column is honest: "Demo today" is what the code in this repo does now; "Mainnet" is the planned mechanism, not a claim that it exists.
