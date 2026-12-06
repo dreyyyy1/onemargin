@@ -729,7 +729,7 @@ export default function Page() {
       setLocks((ls) => {
         const prev = ls.find((l) => l.market === rec.market);
         const merged: LockRecord = prev
-          ? { ...rec, yes: prev.yes + rec.yes, no: prev.no + rec.no, yesRaw: (BigInt(prev.yesRaw) + BigInt(rec.yesRaw)).toString(), noRaw: (BigInt(prev.noRaw) + BigInt(rec.noRaw)).toString() }
+          ? { ...rec, yes: prev.yes + rec.yes, no: prev.no + rec.no, yesRaw: (BigInt(prev.yesRaw) + BigInt(rec.yesRaw)).toString(), noRaw: (BigInt(prev.noRaw) + BigInt(rec.noRaw)).toString(), txs: [...(prev.txs ?? [prev.tx]), rec.tx] }
           : rec;
         const next = [...ls.filter((l) => l.market !== rec.market), merged];
         if (publicKey) saveLocks(publicKey.toBase58(), next);
