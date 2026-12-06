@@ -15,3 +15,6 @@ builder-wallet.json
 .vercel
 out/
 .env*
+
+# program IDL is source, not a secret
+!programs/onemargin_lock/idl/onemargin_lock.json
