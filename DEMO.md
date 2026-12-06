@@ -1,9 +1,10 @@
-# OneMargin — demo video script (90–120 seconds)
+# OneMargin — demo video script (v3: 120.6 seconds)
 
 Record only against a **fresh 1h demo market** (re-seed right before recording; 1h markets expire fast).
-Current seeded demo at time of writing: "Will SOL be above $54 in 1 hour?" PDA `6mp3ZFTpQuZtU5635kR5bxCYZA6YDDcUn5Uxzmdob984`, ends 2026-12-05T14:32:42Z — if expired, re-seed (see README / goal workspace `hidden_files/seed-demo.cjs`) and update `src/lib/config.ts` before recording.
+Latest seeded demo: "Will SOL be above $60 in 1 hour?" PDA `9dhrT7bD6BsoWmRiYtmPWg7AknEZa3anzkvjsEpSA6Z2`, ended 2026-12-06T11:55:43Z — if expired, re-seed (see README / goal workspace `hidden_files/seed-demo.cjs`) and update `src/lib/config.ts` before recording.
 Traction market (runs to deadline): "Will SOL be above $54 on Dec 8?" PDA `78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep`, ends 2026-12-08T21:00:09Z.
-Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://dreyyyy1.github.io/onemargin/ (GitHub Pages, after Pages enable) · Vercel temporary (expires ~51 min from 2026-12-05 deploy): https://express-nebula-knxqszj.tmp.now
+Prize market: "Will OneMargin win a prize in this hackathon?" PDA `CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr`, ends 2026-12-15T21:00:00Z.
+Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://onemargin.vercel.app (Vercel, primary) · Backup: https://dreyyyy1.github.io/onemargin/
 
 ## Shot list / voiceover
 
@@ -35,10 +36,14 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://dreyyyy1.githu
    "Prediction positions as perp margin — live on devnet, try it."
    Show: demo URL + repo link on screen. End card with both links.
 
+8. **Mainnet-switch outro (v3, ~73–108.6s, before the end card)**
+   "Switching to mainnet: the vault becomes an audited on-chain program with multisig custody. A permissionless keeper network replaces the simulation. Collateral pricing moves to TWAP, with depth-aware haircuts and per-market caps. Resolution goes oracle-based, funding enters the health factor, and real wallets replace burners. The expiry haircut and combined health factor stay exactly as you saw them. OneMargin — prediction positions as perp margin."
+   Same voice/speed as v2, burned captions, no other projects named. Full limitation→fix table: README "Mainnet roadmap — limitations and fixes".
+
 ## Recording checklist
 - [x] Fresh 1h demo market seeded <30 min before recording; config PDA matches ("Will SOL be above $56 in 1 hour?" PDA `At4Hx4skP9JHsHYEKvUy97ZxhFCJYpEnDkWS4CoNA3yd`, seeded 2026-12-05, ends 2026-12-05T20:32:44Z)
 - [x] App build passes; Phoenix mark renders (not error state)
 - [x] Burner funded; $5 YES buy works end-to-end once before recording (recording trade tx `2KDCZn4YukunzMvoNe9Lda4UzriR8EsZQDyDBKvFQeXTosSZ4jNHhcQSdn5gLpq7T13qC9rHWcDwzyghq9UUbF6B`)
 - [x] Say the unsigned-preview limit in shot 5 (do not skip) — in narration + burned captions
 - [x] No mainnet keys/funds anywhere on screen; devnet only
-- [x] Export 720p+ (95s, 1280×720, narrated + captioned, goal `files/onemargin-demo.mp4`); [ ] upload; add video link to hackathon submission before Tue 2026-12-08 22:00 WAT
+- [x] Export 720p+ (v3: 120.6s, 1280×720, narrated + captioned with mainnet outro, goal `files/onemargin-demo.mp4`; v2 85s backed up as `hidden_files/onemargin-demo-v2.mp4`); [ ] upload; add video link to hackathon submission before Tue 2026-12-08 22:00 WAT
