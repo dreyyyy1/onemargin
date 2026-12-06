@@ -30,6 +30,7 @@ import {
 } from "@solana/spl-token";
 import bs58 from "bs58";
 import nacl from "tweetnacl";
+import type { HoldingsResponse } from "./holdings";
 
 export const LOCK_PROGRAM_ADDR = "Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1";
 export const LOCK_PROGRAM_ID = new PublicKey(LOCK_PROGRAM_ADDR);
@@ -90,8 +91,12 @@ async function rawBalance(conn: Connection, owner: PublicKey, mint: PublicKey, a
   try {
     const b = await conn.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, owner, allowOffCurve));
     return { raw: b.value.amount, ui: Number(b.value.uiAmount ?? 0) };
-  } catch {
-    return { raw: "0", ui: 0 };
+  } catch (e) {
+    // A missing token account is a confirmed 0. Any other failure (RPC
+    // throttling etc.) must surface — silently returning 0 made positions
+    // and vault credit vanish after successful trades (2026-12-06).
+    if (String((e as Error)?.message ?? e).toLowerCase().includes("could not find account")) return { raw: "0", ui: 0 };
+    throw e;
   }
 }
 
@@ -181,7 +186,10 @@ export function parseLockRecordAccount(data: Buffer): OnChainLock {
 }
 
 async function fetchOnChainLock(conn: Connection, owner: PublicKey, market: PublicKey, mint: PublicKey): Promise<OnChainLock | null> {
-  const info = await conn.getAccountInfo(lockRecordPda(owner, market, mint)).catch(() => null);
+  // Throws on RPC failure; null only means "no LockRecord account".
+  // (Catching to null made throttled reads look like "no lock" and wiped
+  // vault credit from the UI — 2026-12-06.)
+  const info = await conn.getAccountInfo(lockRecordPda(owner, market, mint));
   if (!info || info.data.length < 122) return null;
   return parseLockRecordAccount(info.data as Buffer);
 }
@@ -221,6 +229,44 @@ export async function syncLocksFromChain(
       time: prev?.time ?? Date.now(),
       creditInUse: (y?.creditInUse ?? false) || (n?.creditInUse ?? false),
     });
+  }
+  return out;
+}
+
+/**
+ * Build the lock list from a /api/holdings payload (server-batched chain
+ * read), merging tx/time display data from the localStorage cache. Markets
+ * not covered by the payload (non-seeded) keep their cached records so a
+ * partial read never wipes known locks.
+ */
+export function locksFromHoldings(
+  h: HoldingsResponse,
+  markets: { pda: string; name: string }[],
+  cache: LockRecord[],
+): LockRecord[] {
+  const nameOf = (pda: string) => markets.find((m) => m.pda === pda)?.name ?? cache.find((l) => l.market === pda)?.marketName ?? pda;
+  const out: LockRecord[] = h.locks.map((l) => {
+    const prev = cache.find((c) => c.market === l.market);
+    return {
+      market: l.market,
+      marketName: nameOf(l.market),
+      yesMint: l.yesMint,
+      noMint: l.noMint,
+      yesRaw: l.yesRaw,
+      noRaw: l.noRaw,
+      yes: l.yes,
+      no: l.no,
+      tx: prev?.tx ?? "",
+      txs: prev?.txs,
+      time: prev?.time ?? Date.now(),
+      creditInUse: l.creditInUse,
+    };
+  });
+  // Keep cached locks for markets the holdings payload doesn't cover
+  // (holdings only reads seeded markets' LockRecords).
+  const covered = new Set(h.locks.map((l) => l.market));
+  for (const c of cache) {
+    if (!covered.has(c.market) && !markets.some((m) => m.pda === c.market)) out.push(c);
   }
   return out;
 }
