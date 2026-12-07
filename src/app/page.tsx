@@ -214,7 +214,7 @@ function useStats(client: BurnerClient, connection: BurnerConn) {
           const acct = client ? await client.fetchMarket(new PublicKey(r.pda)).catch(() => null) : null;
           return acct ? { ...r, yesMint: acct.yesMint.toBase58(), noMint: acct.noMint.toBase58() } : r;
         }));
-        setStats(await fetchStats(connection, withMints, 40));
+        setStats(await fetchStats([connection], withMints, 40));
         setSource("browser RPC (static host)");
         setRetrying(false);
       } catch (e) {
@@ -229,13 +229,13 @@ function useStats(client: BurnerClient, connection: BurnerConn) {
   // up (server returns a loading placeholder on a cold instance; the scan
   // takes ~15-25s in the background, so poll up to ~2 min).
   useEffect(() => {
-    if (!retrying && !stats?.loading) return;
+    if (!retrying && !stats?.loading && !stats?.stale) return;
     let n = 0;
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => { n += 1; load(); if (n < 6) timer = setTimeout(tick, [15_000, 30_000, 30_000, 30_000, 30_000][n - 1] ?? 30_000); };
     timer = setTimeout(tick, 15_000);
     return () => clearTimeout(timer);
-  }, [retrying, stats?.loading, load]);
+  }, [retrying, stats?.loading, stats?.stale, load]);
   return { stats, loading, err, source, load };
 }
 
