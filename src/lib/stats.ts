@@ -204,7 +204,7 @@ async function fetchTx(conn: Connection, sig: string): Promise<VersionedTransact
 
 async function fetchMarketTrades(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean }> {
   try {
-    return { trades: await fetchMarketTradesInner(conns, m, sigLimit), partial: false };
+    return await fetchMarketTradesInner(conns, m, sigLimit);
   } catch (e) {
     // A market whose fresh scan failed under throttling falls back to trades
     // already parsed for it (this attempt or earlier ones — parsed trades are
@@ -223,7 +223,7 @@ async function fetchMarketTrades(conns: Connection[], m: MarketRef, sigLimit: nu
  * method after ~3 calls ("Too many requests for a specific RPC call" 429,
  * verified 2026-12-06), while getTransaction (json) sustains steady calls.
  */
-async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimit: number): Promise<TradeRecord[]> {
+async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean }> {
   const sigs = await pickConn(conns).getSignaturesForAddress(new PublicKey(m.pda), { limit: sigLimit });
   const ok = sigs.filter((s) => !s.err).map((s) => s.signature);
   const trades: TradeRecord[] = [];
@@ -234,18 +234,26 @@ async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimi
     else uncached.push(sig);
   }
   // Fetch only unseen signatures, up to 3 in flight, starts paced at ~3/s,
-  // spread across both RPC endpoints.
+  // spread across both RPC endpoints. A single signature that still fails
+  // after retries is SKIPPED, not fatal: one throttled tx must not kill the
+  // whole market's scan (observed live 2026-12-07: a 429 on one tx left the
+  // market at 3/14 trades). The skipped signature stays uncached, so the
+  // next refresh cycle retries it — counts climb monotonically, and the
+  // payload is flagged partial until every signature is verified.
+  let skipped = 0;
   let idx = 0;
   const workers = Array.from({ length: 3 }, async () => {
     while (idx < uncached.length) {
       const sig = uncached[idx++];
-      const tx = await pacedFetchTx(pickConn(conns), sig);
-      const t = tx && parseTrade(tx, m, sig);
-      if (t) { trades.push(t); parsedTradeCache.set(sig, t); }
+      try {
+        const tx = await pacedFetchTx(pickConn(conns), sig);
+        const t = tx && parseTrade(tx, m, sig);
+        if (t) { trades.push(t); parsedTradeCache.set(sig, t); }
+      } catch { skipped += 1; }
     }
   });
   await Promise.all(workers);
-  return trades;
+  return { trades, partial: skipped > 0 };
 }
 
 export async function fetchStats(conns: Connection[], markets: MarketRef[], sigLimit = 200): Promise<StatsResponse> {
