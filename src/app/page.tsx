@@ -477,7 +477,7 @@ function PerpPositionsTab(p: {
 
 type PredHolding = { row: MarketRow; yes: number; no: number };
 
-function PredictionPositionsTab(p: { holdings: PredHolding[]; baseHaircut: number; loading?: boolean }) {
+function PredictionPositionsTab(p: { holdings: PredHolding[]; baseHaircut: number; loading?: boolean; onClose: (h: PredHolding) => void; busy: string; lockedPdas: string[] }) {
   if (p.holdings.length === 0) {
     if (p.loading) return <><div className="skel" /><p className="small">Loading your positions from devnet…</p></>;
     return <p className="small">No prediction positions yet — <a href="#markets">buy YES/NO in Markets below ↓</a></p>;
@@ -485,9 +485,9 @@ function PredictionPositionsTab(p: { holdings: PredHolding[]; baseHaircut: numbe
   const total = p.holdings.reduce((a, h) => a + valueCollateral(h.yes, marketState(h.row.account).price).grossUsd + valueCollateral(h.no, 1 - marketState(h.row.account).price).grossUsd, 0);
   return (
     <div>
-      <p className="small" style={{ margin: "0 0 8px" }}>{p.holdings.length} market(s) held · total value <b>${fmt(total)}</b> — this is the collateral behind your margin credit (see Credit vault tab).</p>
-      <div className="tableScroll"><table className="cardTable"><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Value</th><th>Ends in</th><th>Haircut</th></tr></thead><tbody>
-        {p.holdings.map((h) => { const yp = marketState(h.row.account).price; const yv = valueCollateral(h.yes, yp).grossUsd; const nv = valueCollateral(h.no, 1 - yp).grossUsd; const sLeft = Math.max(0, h.row.account.endTs.toNumber() - Math.floor(Date.now() / 1000)); const eff = Math.round(effectiveHaircut(p.baseHaircut, sLeft) * 100); const bucket = expiryBucket(sLeft); const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)"; return (
+      <p className="small" style={{ margin: "0 0 8px" }}>{p.holdings.length} market(s) held · total value <b>${fmt(total)}</b> — this is the collateral behind your margin credit (see Credit vault tab). Close sells the full YES and NO holding back to USDC.</p>
+      <div className="tableScroll"><table className="cardTable"><thead><tr><th>Market</th><th>YES</th><th>NO</th><th>Value</th><th>Ends in</th><th>Haircut</th><th>Close</th></tr></thead><tbody>
+        {p.holdings.map((h) => { const yp = marketState(h.row.account).price; const yv = valueCollateral(h.yes, yp).grossUsd; const nv = valueCollateral(h.no, 1 - yp).grossUsd; const sLeft = Math.max(0, h.row.account.endTs.toNumber() - Math.floor(Date.now() / 1000)); const eff = Math.round(effectiveHaircut(p.baseHaircut, sLeft) * 100); const bucket = expiryBucket(sLeft); const bColor = bucket === "safe" ? "var(--green)" : bucket === "watch" ? "var(--amber)" : "var(--red)"; const locked = p.lockedPdas.includes(h.row.pda); return (
           <tr key={h.row.pda}>
             <td data-l="Market"><b>{decodeName(h.row.account)}</b><br /><span className="small">YES {fmt(yp * 100)}% · <a href={solscanAcct(h.row.pda)} target="_blank" rel="noreferrer">Solscan ↗</a></span></td>
             <td data-l="YES">{h.yes > 0 ? <>{fmt(h.yes, 4)}<br /><span className="small">${fmt(yv)}</span></> : "—"}</td>
@@ -495,6 +495,7 @@ function PredictionPositionsTab(p: { holdings: PredHolding[]; baseHaircut: numbe
             <td data-l="Value"><b>${fmt(yv + nv)}</b></td>
             <td data-l="Ends in">{countdown(h.row.account.endTs.toNumber())}</td>
             <td data-l="Haircut"><span className="pill" style={{ color: bColor, borderColor: bColor }} title="Effective haircut incl. expiry add-on">{eff}%</span></td>
+            <td data-l="Close"><button className="ghost" disabled={!!p.busy || locked} title={locked ? "Locked in vault — close perp positions and withdraw first" : "Sell the full YES and NO holding back to USDC"} onClick={() => p.onClose(h)}>Close</button>{locked && <span className="pill" title="Tokens are in your program vault (PDA); they cannot be sold while locked">🔒 Locked</span>}</td>
           </tr>); })}
       </tbody></table></div>
     </div>
@@ -507,6 +508,7 @@ function PositionsTabs(p: {
   holdings: PredHolding[]; baseHaircut: number;
   positions: PreviewPosition[]; mark: number | null; credit: number; realizedPnl: number;
   onClose: (id: string) => void; onCloseAll: () => void;
+  onClosePred: (h: PredHolding) => void; busy: string; lockedPdas: string[];
   vault: React.ReactNode;
   holdingsLoading?: boolean; holdingsRefreshing?: boolean; holdingsStale?: boolean;
 }) {
@@ -536,7 +538,7 @@ function PositionsTabs(p: {
         {p.holdingsRefreshing && <span className="pill">↻ refreshing…</span>}
         {!p.holdingsRefreshing && p.holdingsStale && <span className="pill warn">last known — RPC busy</span>}
       </div>
-      {tab === "pred" && <PredictionPositionsTab holdings={p.holdings} baseHaircut={p.baseHaircut} loading={p.holdingsLoading} />}
+      {tab === "pred" && <PredictionPositionsTab holdings={p.holdings} baseHaircut={p.baseHaircut} loading={p.holdingsLoading} onClose={p.onClosePred} busy={p.busy} lockedPdas={p.lockedPdas} />}
       {tab === "perp" && <PerpPositionsTab positions={p.positions} mark={p.mark} credit={p.credit} realizedPnl={p.realizedPnl} onClose={p.onClose} onCloseAll={p.onCloseAll} />}
       {tab === "vault" && p.vault}
     </section>
@@ -1133,13 +1135,70 @@ export default function Page() {
     finally { setBusy(""); }
   };
 
+  // Close a prediction position from the Prediction positions tab: sell the
+  // entire YES and/or NO holding back to USDC (same pm-AMM swap as the
+  // Markets table's Sell buttons, but for the full balance, not the fixed
+  // trade-size amount). Refuses when the market's tokens are locked in the
+  // vault — close perp positions and withdraw first.
+  const closePred = async (h: PredHolding) => {
+    if (!client) { toast("Burner not ready yet", undefined, true); return; }
+    if (busy) return;
+    if (lockedPdas.includes(h.row.pda)) { toast("Locked in vault — close perp positions and withdraw first", undefined, true); return; }
+    const yesMint = h.row.account.yesMint.toBase58();
+    const noMint = h.row.account.noMint.toBase58();
+    // Raw token amount to sell: prefer the confirmed on-chain balance so a
+    // just-bought (optimistically shown) amount can't overshoot it.
+    const rawOf = (mint: string, ui: number): number => {
+      const tok = holdingsData?.tokens[mint];
+      if (tok?.raw) {
+        const r = Number(tok.raw);
+        if (Number.isFinite(r) && r > 0) return Math.floor(r);
+      }
+      return Math.floor(ui * 10 ** (tok?.decimals ?? 6));
+    };
+    const sides: { dir: SwapDirection; raw: number; mint: string; label: string }[] = [];
+    const yesRaw = rawOf(yesMint, h.yes);
+    const noRaw = rawOf(noMint, h.no);
+    if (yesRaw > 0) sides.push({ dir: "yesToUsdc", raw: yesRaw, mint: yesMint, label: `Sell ${fmt(h.yes, 4)} YES` });
+    if (noRaw > 0) sides.push({ dir: "noToUsdc", raw: noRaw, mint: noMint, label: `Sell ${fmt(h.no, 4)} NO` });
+    if (sides.length === 0) { toast("Nothing to close on this market", undefined, true); return; }
+    const name = decodeName(h.row.account);
+    setBusy(`Closing ${name}…`);
+    try {
+      for (const s of sides) {
+        const fresh = (await client.fetchMarket(new PublicKey(h.row.pda))) ?? h.row.account;
+        const q = quoteSwap(fresh, s.dir, s.raw);
+        const res = await client.send.swap(new PublicKey(h.row.pda), s.dir, s.raw, minOutput(q)) as { signature?: string };
+        toast(`${s.label} done on ${name} (~$${fmt(q.out / 1e6)})`, res?.signature);
+        setActivity((a) => [{ time: new Date().toLocaleTimeString(), market: name, side: s.label, amount: `$${fmt(q.out / 1e6)}`, tx: res?.signature }, ...a]);
+        setOptimistic((prev) => ({ ...prev, [s.mint]: { target: 0, until: Date.now() + 35_000 } }));
+      }
+      setPicked(h.row);
+      await refresh(); await load();
+      void pollHoldingsUntil((hd) => sides.every((s) => tokenUi(hd, s.mint) <= 0.02));
+    } catch (e) {
+      console.error("Close prediction failed", e);
+      const msg = String(e);
+      const friendly = msg.includes("pay transaction fees") || msg.includes("fee-payer") || msg.includes("no record of a prior credit")
+        ? "Burner has no SOL for fees — use Retry funding above."
+        : msg.includes("SlippageExceeded") || msg.includes("6007")
+        ? "price moved — try again"
+        : msg.includes("insufficient") || msg.includes("0x1")
+          ? "insufficient balance for this size"
+          : msg.includes("fetch") || msg.includes("429")
+            ? "devnet RPC busy — retry in a few seconds"
+            : msg.replace(/^Error:\s*/, "").slice(0, 120);
+      toast(`Close failed: ${friendly}`, undefined, true);
+    } finally { setBusy(""); }
+  };
+
   return (
     <>
       <Header mark={mark} addr={publicKey?.toBase58() ?? ""} sol={balances?.sol ?? 0} usdc={balances?.usdc ?? 0} status={status} />
       <div className="wrap">
         <Hero mark={mark} credit={credit} seeded={markets.filter((m) => SEEDED_MARKET_PDAS.includes(m.pda)).length} />
         <PositionsTabs holdings={holdings} baseHaircut={haircut} positions={positions} mark={mark} credit={credit} realizedPnl={realizedPnl}
-          onClose={closePosition} onCloseAll={closeAllPositions}
+          onClose={closePosition} onCloseAll={closeAllPositions} onClosePred={closePred} busy={busy} lockedPdas={lockedPdas}
           holdingsLoading={!holdingsLoaded && holdingsRefreshing} holdingsRefreshing={holdingsRefreshing} holdingsStale={holdingsStale}
           vault={<VaultSection marketName={picked ? decodeName(picked.account) : ""} yes={pos.yes} no={pos.no} yesPrice={yesPrice} lock={pickedLock} locks={locks} vaultYes={vaultBal.yes} vaultNo={vaultBal.no} addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} totalCredit={credit} busyLock={busyLock} positionsOpen={positions.length} pool={poolState} onLock={onLock} onWithdraw={onWithdraw} toast={(t) => toast(t)} />} />
         <TractionSection stats={stats} loading={statsLoading} err={statsErr} source={statsSource} onRefresh={loadStats} />
