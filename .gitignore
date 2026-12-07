@@ -18,3 +18,7 @@ out/
 
 # program IDL is source, not a secret
 !programs/onemargin_lock/idl/onemargin_lock.json
+
+# stats seed snapshot is source data, not a secret (route.ts imports it;
+# without this negation it never reaches GitHub and Vercel builds fail)
+!src/lib/stats-seed.json

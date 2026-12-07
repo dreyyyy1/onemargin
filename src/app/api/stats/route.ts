@@ -109,8 +109,24 @@ async function refreshOnce(): Promise<void> {
   // Two attempts, RPCs round-robined inside the scan (see lib/stats.ts).
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const data = await fetchStats(conns, await withMints(conns, refs), 40);
-      cache = { at: Date.now(), data };
+      // No explicit limit: fetchStats paginates signatures (page 1000) so
+      // no market is truncated. Previously `40` here silently dropped
+      // older trades on any market past 40 signatures.
+      const data = await fetchStats(conns, await withMints(conns, refs));
+      // Monotonic guard (2026-12-07 undercount): a throttled refresh can
+      // return a partial payload with FEWER trades than the last good one
+      // (skipped getTransaction calls; newest-first fetch keeps only the
+      // newest trades). Never let that overwrite fuller cached numbers —
+      // keep serving the last good payload (stale) and let the next
+      // refresh cycle retry the skipped signatures. A partial payload is
+      // only accepted when it counts at least as much as the cache, i.e.
+      // counts climb monotonically, never down.
+      const prev = cache?.data.totals.trades ?? 0;
+      if (!data.partial || data.totals.trades >= prev) {
+        cache = { at: Date.now(), data };
+      } else {
+        console.warn(`[stats] refusing partial undercount (${data.totals.trades} < cached ${prev} trades); keeping last good payload`);
+      }
       return;
     } catch (e) {
       lastErr = e;

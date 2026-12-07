@@ -219,12 +219,31 @@ async function fetchMarketTrades(conns: Connection[], m: MarketRef, sigLimit: nu
 }
 
 /**
+ * Paginate getSignaturesForAddress (newest first) until a short page or
+ * the page cap: a single `limit` call returns only the most recent N
+ * signatures, and any market that outgrows the limit silently loses its
+ * oldest trades. Current seeded markets are tiny (traction 15 sigs), but
+ * the cap must not be the thing that undercounts them as they grow.
  * Deliberately NOT getParsedTransactions: public devnet RPCs throttle that
  * method after ~3 calls ("Too many requests for a specific RPC call" 429,
  * verified 2026-12-06), while getTransaction (json) sustains steady calls.
  */
+async function fetchAllSignatures(conns: Connection[], pda: string, pageLimit: number): Promise<{ signature: string; err: unknown }[]> {
+  const out: { signature: string; err: unknown }[] = [];
+  let before: string | undefined;
+  for (let page = 0; page < 10; page++) {
+    const opts: { limit: number; before?: string } = { limit: pageLimit };
+    if (before) opts.before = before;
+    const batch = await pickConn(conns).getSignaturesForAddress(new PublicKey(pda), opts);
+    out.push(...batch);
+    if (batch.length < pageLimit) break;
+    before = batch[batch.length - 1].signature;
+  }
+  return out;
+}
+
 async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean }> {
-  const sigs = await pickConn(conns).getSignaturesForAddress(new PublicKey(m.pda), { limit: sigLimit });
+  const sigs = await fetchAllSignatures(conns, m.pda, sigLimit);
   const ok = sigs.filter((s) => !s.err).map((s) => s.signature);
   const trades: TradeRecord[] = [];
   const uncached: string[] = [];
@@ -256,7 +275,7 @@ async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimi
   return { trades, partial: skipped > 0 };
 }
 
-export async function fetchStats(conns: Connection[], markets: MarketRef[], sigLimit = 200): Promise<StatsResponse> {
+export async function fetchStats(conns: Connection[], markets: MarketRef[], sigLimit = 1000): Promise<StatsResponse> {
   // Markets scan in parallel (signature lists are one cheap call each);
   // the shared pacer keeps total getTransaction starts at ~3/s, spread
   // across the RPC endpoints.
