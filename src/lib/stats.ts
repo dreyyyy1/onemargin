@@ -39,6 +39,7 @@ export const INTERNAL_WALLETS: Record<string, string> = {
   "2cUNcw2UD1WipckmyCb5CHLbbxVYRHj59WEa3mZXbkjp": "recording burner v4",
   "58iecrZg6HCZfWywyA6yD7UNPQE1Wb962P21WX6hHSfq": "holdings test burner",
   "FDrwQjQHg9E1teUuo2mJotsbepAofiuJdedrPUa1H66e": "faucet drip test burner",
+  "H58TUs2K9mdu8RAnmUizbxM8YyvYr96fWxJvCuYTaebs": "recording burner v6",
 };
 
 export interface MarketRef { pda: string; name: string; yesMint?: string; noMint?: string }
