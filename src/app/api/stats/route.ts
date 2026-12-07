@@ -1,1 +1,126 @@
-aW1wb3J0IHsgTmV4dFJlc3BvbnNlIH0gZnJvbSAibmV4dC9zZXJ2ZXIiOwppbXBvcnQgeyBDb25uZWN0aW9uLCBLZXlwYWlyLCBQdWJsaWNLZXksIFRyYW5zYWN0aW9uLCBWZXJzaW9uZWRUcmFuc2FjdGlvbiB9IGZyb20gIkBzb2xhbmEvd2ViMy5qcyI7CmltcG9ydCB7IEFuY2hvclByb3ZpZGVyIH0gZnJvbSAiQGFuY2hvci1sYW5nL2NvcmUiOwppbXBvcnQgeyBQbUFtbUNsaWVudCB9IGZyb20gIkBwbS1hbW0vc2RrIjsKaW1wb3J0IHsgZmV0Y2hTdGF0cyB9IGZyb20gIi4uLy4uLy4uL2xpYi9zdGF0cyI7CmltcG9ydCB0eXBlIHsgTWFya2V0UmVmLCBTdGF0c1Jlc3BvbnNlIH0gZnJvbSAiLi4vLi4vLi4vbGliL3N0YXRzIjsKaW1wb3J0IHsgREVNT19NQVJLRVRfTkFNRSwgREVNT19NQVJLRVRfUERBLCBNT05USExZXzU1X01BUktFVF9OQU1FLCBNT05USExZXzU1X01BUktFVF9QREEsIE1PTlRITFlfNzBfTUFSS0VUX05BTUUsIE1PTlRITFlfNzBfTUFSS0VUX1BEQSwgUFJJWkVfTUFSS0VUX05BTUUsIFBSSVpFX01BUktFVF9QREEsIFRSQUNUSU9OX01BUktFVF9OQU1FLCBUUkFDVElPTl9NQVJLRVRfUERBIH0gZnJvbSAiLi4vLi4vLi4vbGliL2NvbmZpZyI7CgovKioKICogUHVibGljIHRyYWN0aW9uIHN0YXRzIGZvciBqdWRnZXM6IHJlYWwgb24tY2hhaW4gdHJhZGVzIG9uIHRoZSBzZWVkZWQKICogbWFya2V0cyAoc2VlIGxpYi9zdGF0cy50cyBmb3IgdGhlIGNvdW50aW5nIG1ldGhvZCkuIFJlYWQtb25seTsgdXNlcyBhCiAqIHRocm93YXdheSBrZXlwYWlyIG9ubHkgdG8gY29uc3RydWN0IHRoZSBTREsgY2xpZW50IGZvciBtYXJrZXQgcmVhZHMuCiAqIENhY2hlZCBpbi1tZW1vcnkgZm9yIDYwcyBzbyBqdWRnZSByZWZyZXNoZXMgZG9uJ3QgaGFtbWVyIHRoZSBSUEMuCiAqCiAqIFJlc2lsaWVuY2U6IHB1YmxpYyBkZXZuZXQgUlBDcyB0aHJvdHRsZSBnZXRQYXJzZWRUcmFuc2FjdGlvbnMgcGVyLW1ldGhvZAogKiAoNDI5ICJUb28gbWFueSByZXF1ZXN0cyBmb3IgYSBzcGVjaWZpYyBSUEMgY2FsbCIpLCB3aGljaCB1c2VkIHRvIHN1cmZhY2UKICogYXMgbXVsdGktbWludXRlIGhhbmdzIGFuZCA1MDJzLiBsaWIvc3RhdHMgbm93IHJlYWRzIHR4cyB2aWEgZ2V0VHJhbnNhY3Rpb24KICogKGpzb24pLCB3aGljaCBpcyBub3QgdGhyb3R0bGVkIHRoZSBzYW1lIHdheTsgcGx1cyByZXRyeSBhY3Jvc3MgYm90aCBSUENzLAogKiBhIHNtYWxsZXIgc2lnbmF0dXJlIHdpbmRvdywgYW5kIHN0YWxlLW9uLWVycm9yIOKAlCBvbmNlIGFueSBnb29kIHBheWxvYWQKICogZXhpc3RzIGl0IGlzIHNlcnZlZCAobWFya2VkIGBzdGFsZTogdHJ1ZWAsIG9yaWdpbmFsIGdlbmVyYXRlZEF0KSBpbnN0ZWFkCiAqIG9mIGZhaWxpbmcuCiAqLwpjb25zdCBSUENTID0gWyJodHRwczovL2Rldm5ldC5ycGNwb29sLmNvbSIsICJodHRwczovL2FwaS5kZXZuZXQuc29sYW5hLmNvbSJdOwpjb25zdCBQUk9HUkFNX0lEID0gbmV3IFB1YmxpY0tleSgiR1YxRk1HSFJZQmpRTGFnaEU1Zm5HdVlDdUNjcGR0M0dENXhFWDNUd04xNnkiKTsKY29uc3QgTVVTREMgPSBuZXcgUHVibGljS2V5KCIzV1E4aENxVE53anJoOFd6RTJYeW9ab1VyZDFtaVBjd1dmTWttRlBVTUVXWiIpOwpjb25zdCBDQUNIRV9NUyA9IDYwXzAwMDsKY29uc3Qgc2xlZXAgPSAobXM6IG51bWJlcikgPT4gbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgbXMpKTsKbGV0IGNhY2hlOiB7IGF0OiBudW1iZXI7IGRhdGE6IFN0YXRzUmVzcG9uc2UgfSB8IG51bGwgPSBudWxsOwoKZnVuY3Rpb24gcmVhZE9ubHlDbGllbnQoY29ubjogQ29ubmVjdGlvbik6IFBtQW1tQ2xpZW50IHsKICBjb25zdCBrcCA9IEtleXBhaXIuZ2VuZXJhdGUoKTsKICBjb25zdCBzaWduID0gPFQgZXh0ZW5kcyBUcmFuc2FjdGlvbiB8IFZlcnNpb25lZFRyYW5zYWN0aW9uPih0eDogVCk6IFQgPT4gdHg7CiAgY29uc3Qgd2FsbGV0ID0gewogICAgcHVibGljS2V5OiBrcC5wdWJsaWNLZXksIHBheWVyOiBrcCwKICAgIHNpZ25UcmFuc2FjdGlvbjogYXN5bmMgPFQgZXh0ZW5kcyBUcmFuc2FjdGlvbiB8IFZlcnNpb25lZFRyYW5zYWN0aW9uPih0eDogVCkgPT4gc2lnbih0eCksCiAgICBzaWduQWxsVHJhbnNhY3Rpb25zOiBhc3luYyA8VCBleHRlbmRzIFRyYW5zYWN0aW9uIHwgVmVyc2lvbmVkVHJhbnNhY3Rpb24+KHR4czogVFtdKSA9PiB0eHMubWFwKHNpZ24pLAogIH07CiAgcmV0dXJuIFBtQW1tQ2xpZW50LmZyb21Qcm92aWRlcihuZXcgQW5jaG9yUHJvdmlkZXIoY29ubiwgd2FsbGV0LCB7IGNvbW1pdG1lbnQ6ICJjb25maXJtZWQiIH0pLCBQUk9HUkFNX0lELCBNVVNEQyk7Cn0KCmFzeW5jIGZ1bmN0aW9uIHdpdGhNaW50cyhjb25uOiBDb25uZWN0aW9uLCByZWZzOiBNYXJrZXRSZWZbXSk6IFByb21pc2U8TWFya2V0UmVmW10+IHsKICB0cnkgewogICAgY29uc3QgY2xpZW50ID0gcmVhZE9ubHlDbGllbnQoY29ubik7CiAgICByZXR1cm4gYXdhaXQgUHJvbWlzZS5hbGwocmVmcy5tYXAoYXN5bmMgKHIpID0+IHsKICAgICAgY29uc3QgYWNjdCA9IGF3YWl0IGNsaWVudC5mZXRjaE1hcmtldChuZXcgUHVibGljS2V5KHIucGRhKSkuY2F0Y2goKCkgPT4gbnVsbCk7CiAgICAgIHJldHVybiBhY2N0ID8geyAuLi5yLCB5ZXNNaW50OiBhY2N0Lnllc01pbnQudG9CYXNlNTgoKSwgbm9NaW50OiBhY2N0Lm5vTWludC50b0Jhc2U1OCgpIH0gOiByOwogICAgfSkpOwogIH0gY2F0Y2ggeyByZXR1cm4gcmVmczsgfQp9CgpleHBvcnQgYXN5bmMgZnVuY3Rpb24gR0VUKCkgewogIGlmIChjYWNoZSAmJiBEYXRlLm5vdygpIC0gY2FjaGUuYXQgPCBDQUNIRV9NUykgcmV0dXJuIE5leHRSZXNwb25zZS5qc29uKGNhY2hlLmRhdGEpOwogIGNvbnN0IHJlZnM6IE1hcmtldFJlZltdID0gWwogICAgeyBwZGE6IFRSQUNUSU9OX01BUktFVF9QREEsIG5hbWU6IFRSQUNUSU9OX01BUktFVF9OQU1FIH0sCiAgICB7IHBkYTogREVNT19NQVJLRVRfUERBLCBuYW1lOiBERU1PX01BUktFVF9OQU1FIH0sCiAgICB7IHBkYTogTU9OVEhMWV81NV9NQVJLRVRfUERBLCBuYW1lOiBNT05USExZXzU1X01BUktFVF9OQU1FIH0sCiAgICB7IHBkYTogTU9OVEhMWV83MF9NQVJLRVRfUERBLCBuYW1lOiBNT05USExZXzcwX01BUktFVF9OQU1FIH0sCiAgICB7IHBkYTogUFJJWkVfTUFSS0VUX1BEQSwgbmFtZTogUFJJWkVfTUFSS0VUX05BTUUgfSwKICBdLmZpbHRlcigocikgPT4gci5wZGEpOwogIGxldCBsYXN0RXJyOiB1bmtub3duOwogIC8vIE9uZSBwYXNzIHBlciBSUEMgKGZldGNoU3RhdHMgcmV0cmllcyBpbnRlcm5hbGx5KTsgYSBzZWNvbmQgZnVsbCBwYXNzCiAgLy8gdW5kZXIgdGhyb3R0bGluZyBqdXN0IG11bHRpcGxpZXMgdGhlIGxvYWQgdGhhdCBjYXVzZWQgdGhlIDQyOXMuCiAgZm9yIChjb25zdCBycGMgb2YgUlBDUykgewogICAgdHJ5IHsKICAgICAgY29uc3QgY29ubiA9IG5ldyBDb25uZWN0aW9uKHJwYywgeyBjb21taXRtZW50OiAiY29uZmlybWVkIiwgaHR0cEFnZW50OiBmYWxzZSB9KTsKICAgICAgY29uc3QgZGF0YSA9IGF3YWl0IGZldGNoU3RhdHMoY29ubiwgYXdhaXQgd2l0aE1pbnRzKGNvbm4sIHJlZnMpLCA0MCk7CiAgICAgIGNhY2hlID0geyBhdDogRGF0ZS5ub3coKSwgZGF0YSB9OwogICAgICByZXR1cm4gTmV4dFJlc3BvbnNlLmpzb24oZGF0YSk7CiAgICB9IGNhdGNoIChlKSB7CiAgICAgIGxhc3RFcnIgPSBlOwogICAgICBhd2FpdCBzbGVlcCgyMDAwKTsKICAgIH0KICB9CiAgLy8gTmV2ZXIgNTAyIHdoZW4gYSBwcmV2aW91cyBnb29kIHBheWxvYWQgZXhpc3RzLgogIGlmIChjYWNoZSkgcmV0dXJuIE5leHRSZXNwb25zZS5qc29uKHsgLi4uY2FjaGUuZGF0YSwgc3RhbGU6IHRydWUgfSk7CiAgcmV0dXJuIE5leHRSZXNwb25zZS5qc29uKHsgZXJyb3I6IFN0cmluZyhsYXN0RXJyKS5zbGljZSgwLCAyMDApIH0sIHsgc3RhdHVzOiA1MDIgfSk7Cn0K
+import { NextResponse, after } from "next/server";
+import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { AnchorProvider } from "@anchor-lang/core";
+import { PmAmmClient } from "@pm-amm/sdk";
+import { fetchStats, METHOD } from "../../../lib/stats";
+import type { MarketRef, StatsResponse } from "../../../lib/stats";
+import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, MONTHLY_55_MARKET_NAME, MONTHLY_55_MARKET_PDA, MONTHLY_70_MARKET_NAME, MONTHLY_70_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../../../lib/config";
+
+export const dynamic = "force-dynamic";
+/** Background refresh budget: a first full scan is ~15-25s after the
+ * incremental-cache + parallel-fetch fix (was ~90s sequential). */
+export const maxDuration = 60;
+
+/**
+ * Public traction stats for judges: real on-chain trades on the seeded
+ * markets (see lib/stats.ts for the counting method). Read-only; uses a
+ * throwaway keypair only to construct the SDK client for market reads.
+ *
+ * Stale-while-revalidate (fixed 2026-12-07: cold hits used to take ~90s
+ * because a cache miss blocked the response on a full sequential on-chain
+ * scan against throttled public devnet RPCs, and the 60s in-memory cache
+ * expired on every serverless cold start):
+ * - Cache exists: it is served IMMEDIATELY. If older than CACHE_MS it is
+ *   marked stale and a refresh runs in the background via after() — the
+ *   visitor never waits on the scan.
+ * - Cache empty (first hit on a fresh instance): a minimal loading payload
+ *   is returned at once and the refresh runs in the background; the client
+ *   polls again a few seconds later.
+ * - A failed refresh never clears the cache: the last good payload keeps
+ *   being served (stale) instead of a 502.
+ * Fresh window is 5 min — traction changes slowly, and the incremental
+ * trade cache in lib/stats.ts makes a refresh cost only new signatures.
+ */
+const RPCS = ["https://devnet.rpcpool.com", "https://api.devnet.solana.com"];
+const PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
+const MUSDC = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
+const CACHE_MS = 300_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let cache: { at: number; data: StatsResponse } | null = null;
+let refreshing: Promise<void> | null = null;
+/** Market mints never change; fetching them on every refresh wasted 5 calls. */
+const mintCache = new Map<string, { yesMint: string; noMint: string }>();
+
+function readOnlyClient(conn: Connection): PmAmmClient {
+  const kp = Keypair.generate();
+  const sign = <T extends Transaction | VersionedTransaction>(tx: T): T => tx;
+  const wallet = {
+    publicKey: kp.publicKey, payer: kp,
+    signTransaction: async <T extends Transaction | VersionedTransaction>(tx: T) => sign(tx),
+    signAllTransactions: async <T extends Transaction | VersionedTransaction>(txs: T[]) => txs.map(sign),
+  };
+  return PmAmmClient.fromProvider(new AnchorProvider(conn, wallet, { commitment: "confirmed" }), PROGRAM_ID, MUSDC);
+}
+
+function marketRefs(): MarketRef[] {
+  return [
+    { pda: TRACTION_MARKET_PDA, name: TRACTION_MARKET_NAME },
+    { pda: DEMO_MARKET_PDA, name: DEMO_MARKET_NAME },
+    { pda: MONTHLY_55_MARKET_PDA, name: MONTHLY_55_MARKET_NAME },
+    { pda: MONTHLY_70_MARKET_PDA, name: MONTHLY_70_MARKET_NAME },
+    { pda: PRIZE_MARKET_PDA, name: PRIZE_MARKET_NAME },
+  ].filter((r) => r.pda);
+}
+
+function loadingPayload(): StatsResponse {
+  return {
+    generatedAt: 0, loading: true, method: METHOD, recent: [],
+    markets: marketRefs().map((r) => ({ pda: r.pda, name: r.name, trades: 0, volumeUsdc: 0, lastTrade: null })),
+    totals: { trades: 0, traders: 0, externalTraders: 0, internalTraders: 0, volumeUsdc: 0, volumeUnknown: 0, lastTrade: null },
+  };
+}
+
+async function withMints(conn: Connection, refs: MarketRef[]): Promise<MarketRef[]> {
+  try {
+    const client = readOnlyClient(conn);
+    return await Promise.all(refs.map(async (r) => {
+      const cached = mintCache.get(r.pda);
+      if (cached) return { ...r, ...cached };
+      const acct = await client.fetchMarket(new PublicKey(r.pda)).catch(() => null);
+      if (!acct) return r;
+      const mints = { yesMint: acct.yesMint.toBase58(), noMint: acct.noMint.toBase58() };
+      mintCache.set(r.pda, mints);
+      return { ...r, ...mints };
+    }));
+  } catch { return refs; }
+}
+
+async function refreshOnce(): Promise<void> {
+  const refs = marketRefs();
+  let lastErr: unknown;
+  // One pass per RPC (fetchStats retries internally); a second full pass
+  // under throttling just multiplies the load that caused the 429s.
+  for (const rpc of RPCS) {
+    try {
+      const conn = new Connection(rpc, { commitment: "confirmed", httpAgent: false });
+      const data = await fetchStats(conn, await withMints(conn, refs), 40);
+      cache = { at: Date.now(), data };
+      return;
+    } catch (e) {
+      lastErr = e;
+      await sleep(2000);
+    }
+  }
+  // Failed refresh: keep the old cache (served stale); log for diagnosis.
+  console.error("[stats] refresh failed:", String(lastErr).slice(0, 200));
+}
+
+/** Single-flight background refresh; safe to call from any request. */
+function scheduleRefresh() {
+  if (refreshing) return;
+  refreshing = refreshOnce().catch(() => undefined).finally(() => { refreshing = null; });
+}
+
+export async function GET() {
+  if (cache) {
+    if (Date.now() - cache.at >= CACHE_MS) {
+      // Serve the last good numbers at once; refresh behind the response.
+      after(() => scheduleRefresh());
+      return NextResponse.json({ ...cache.data, stale: true });
+    }
+    return NextResponse.json(cache.data);
+  }
+  // No payload yet on this instance: answer at once, scan in background.
+  after(() => scheduleRefresh());
+  return NextResponse.json(loadingPayload());
+}
