@@ -51,13 +51,38 @@ export interface StatsResponse {
   generatedAt: number;
   /** True when served from cache after a failed refresh (RPC throttled). */
   stale?: boolean;
+  /** True when this is a placeholder served while the first on-chain scan runs in the background. */
+  loading?: boolean;
   markets: MarketStats[];
   totals: { trades: number; traders: number; externalTraders: number; internalTraders: number; volumeUsdc: number; volumeUnknown: number; lastTrade: number | null };
   recent: TradeRecord[];
   method: string;
 }
 
-const METHOD = "Trades = successful pm-AMM swap instructions on the seeded markets. Volume = |trader mUSDC balance delta| per tx (approx.; YES↔NO swaps excluded). Internal = builder/sponsor/vault/test wallets.";
+export const METHOD = "Trades = successful pm-AMM swap instructions on the seeded markets. Volume = |trader mUSDC balance delta| per tx (approx.; YES↔NO swaps excluded). Internal = builder/sponsor/vault/test wallets.";
+
+/**
+ * Incremental cache: a parsed trade is immutable (a tx + market mints never
+ * change), so a refresh only needs getTransaction for signatures it has not
+ * seen before. Before this, every cold cache miss re-fetched every tx
+ * sequentially (~90s against throttled public RPCs); with it a refresh costs
+ * only the new signatures (usually 0-2 calls, seconds).
+ */
+const parsedTradeCache = new Map<string, TradeRecord>();
+
+/**
+ * Shared request pacer: at most one getTransaction *starts* per 350ms across
+ * all markets (~3 req/s, the rate the old sequential code used), but latency
+ * overlaps across concurrent fetches instead of serializing. This keeps the
+ * 429-safe rate while cutting a full scan from ~90s to ~15-25s.
+ */
+let lastTxStart = 0;
+async function pacedFetchTx(conn: Connection, sig: string): Promise<VersionedTransactionResponse | null> {
+  const wait = lastTxStart + 350 - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastTxStart = Date.now();
+  return fetchTx(conn, sig);
+}
 
 function isSwapIx(programId: string, data: string | undefined): boolean {
   if (programId !== PM_AMM_PROGRAM || !data) return false;
@@ -161,37 +186,48 @@ async function fetchTx(conn: Connection, sig: string): Promise<VersionedTransact
   throw lastErr;
 }
 
+/**
+ * Deliberately NOT getParsedTransactions: public devnet RPCs throttle that
+ * method after ~3 calls ("Too many requests for a specific RPC call" 429,
+ * verified 2026-12-06), while getTransaction (json) sustains steady calls.
+ */
 async function fetchMarketTrades(conn: Connection, m: MarketRef, sigLimit: number): Promise<TradeRecord[]> {
   const sigs = await conn.getSignaturesForAddress(new PublicKey(m.pda), { limit: sigLimit });
   const ok = sigs.filter((s) => !s.err).map((s) => s.signature);
   const trades: TradeRecord[] = [];
-  // Deliberately NOT getParsedTransactions: public devnet RPCs throttle that
-  // method after ~3 calls ("Too many requests for a specific RPC call" 429,
-  // verified 2026-12-06), while getTransaction (json) sustains steady calls.
-  // Seeded markets have few txs, so one call per signature is cheap.
-  for (let i = 0; i < ok.length; i++) {
-    const tx = await fetchTx(conn, ok[i]);
-    const t = tx && parseTrade(tx, m, ok[i]);
-    if (t) trades.push(t);
-    if (i + 1 < ok.length) await sleep(350);
+  const uncached: string[] = [];
+  for (const sig of ok) {
+    const cached = parsedTradeCache.get(sig);
+    if (cached && cached.market === m.pda) trades.push(cached);
+    else uncached.push(sig);
   }
+  // Fetch only unseen signatures, up to 3 in flight, starts paced at ~3/s.
+  let idx = 0;
+  const workers = Array.from({ length: 3 }, async () => {
+    while (idx < uncached.length) {
+      const sig = uncached[idx++];
+      const tx = await pacedFetchTx(conn, sig);
+      const t = tx && parseTrade(tx, m, sig);
+      if (t) { trades.push(t); parsedTradeCache.set(sig, t); }
+    }
+  });
+  await Promise.all(workers);
   return trades;
 }
 
 export async function fetchStats(conn: Connection, markets: MarketRef[], sigLimit = 200): Promise<StatsResponse> {
-  const perMarket: MarketStats[] = [];
-  const all: TradeRecord[] = [];
-  for (let mi = 0; mi < markets.length; mi++) {
-    const m = markets[mi];
-    if (mi > 0) await sleep(350);
-    const trades = await fetchMarketTrades(conn, m, sigLimit);
-    all.push(...trades);
-    perMarket.push({
+  // Markets scan in parallel (signature lists are one cheap call each);
+  // the shared pacer keeps total getTransaction starts at ~3/s.
+  const tradeLists = await Promise.all(markets.map((m) => fetchMarketTrades(conn, m, sigLimit)));
+  const all = tradeLists.flat();
+  const perMarket: MarketStats[] = markets.map((m, i) => {
+    const trades = tradeLists[i];
+    return {
       pda: m.pda, name: m.name, trades: trades.length,
       volumeUsdc: trades.reduce((s, t) => s + (t.volumeUsdc ?? 0), 0),
       lastTrade: trades.reduce<number | null>((mx, t) => (t.time && (!mx || t.time > mx) ? t.time : mx), null),
-    });
-  }
+    };
+  });
   const traders = new Set(all.map((t) => t.trader));
   const external = new Set(all.filter((t) => !t.internal).map((t) => t.trader));
   const recent = [...all].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).slice(0, 15);
