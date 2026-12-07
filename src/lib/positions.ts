@@ -30,6 +30,15 @@ export interface PreviewPosition {
   notionalUsd: number;
   entryMark: number;
   openedAt: number; // epoch ms
+  /** On-chain (program v2) fields — set when the position comes from the
+   * program's Position account instead of local preview state. */
+  onChain?: boolean;
+  market?: string; // prediction market PDA backing this position
+  mint?: string; // outcome-token mint locked behind it
+  maxWinUsd?: number; // written max win, paid from the house pool on a win
+  maxLossUsd?: number; // written max loss, paid in locked tokens on a loss
+  creditUsd?: number; // full credit of the backing lock (committed while open)
+  deadline?: number; // epoch seconds (prediction market end; settle after)
 }
 
 export const dirOf = (p: PreviewPosition) => (p.side === "long" ? 1 : -1);
@@ -78,7 +87,7 @@ export interface CombinedHealth {
 }
 
 /**
- * Combined health across all open preview positions.
+ * Combined health across all open on-chain positions.
  * markAfterShock lets callers evaluate health at a shocked mark.
  */
 export function combinedHealth(
