@@ -1,14 +1,14 @@
 {
  "note": "Seed snapshot of verified on-chain traction (read from devnet via the app own fetchStats; every record is a real pm-AMM swap tx). Served instantly on cold serverless instances so traction never shows blank/0 while the first live refresh runs; the background refresh replaces it with fresh data within seconds under normal RPC conditions. Regenerate when totals move materially: curl the local /api/stats and replace payload.",
  "payload": {
-  "generatedAt": 1796668763596,
+  "generatedAt": 1796681418249,
   "markets": [
    {
     "pda": "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep",
     "name": "Will SOL be above $54 on Dec 8?",
-    "trades": 19,
-    "volumeUsdc": 172.95000000000005,
-    "lastTrade": 1796657646
+    "trades": 20,
+    "volumeUsdc": 222.95000000000005,
+    "lastTrade": 1796681166
    },
    {
     "pda": "Acp7LXcq8bPSxfMp8YQ1sdHNGrztcN963Sw2Yvy1cDaa",
@@ -40,6 +40,16 @@
    }
   ],
   "recent": [
+   {
+    "signature": "UqoghcZgefohqddv3jVjCE71DmjruoWTmkfQLzw5biQrKuQmkkWoxXZ2SUeVoMub4pWm4GjBjn2znGZEux6USTy",
+    "market": "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep",
+    "marketName": "Will SOL be above $54 on Dec 8?",
+    "trader": "5aaThGyx1qK4gsQSNEp8vynw6bWRPSE3e2vM3iREtXue",
+    "internal": null,
+    "side": "Buy YES",
+    "volumeUsdc": 50,
+    "time": 1796681166
+   },
    {
     "signature": "3Rt2wQFtdpgiWzCJ3JYupCWHfkbxoMWw3tL3Ros7Qq4sGb1NnkxfQvytT1nxcgPr1CSe9TfWbotFecR8UX4u1zDg",
     "market": "CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr",
@@ -179,27 +189,17 @@
     "side": "Buy YES",
     "volumeUsdc": 5,
     "time": 1796649384
-   },
-   {
-    "signature": "2PGRUSb8Dr8jQ1vwLCMw9BxDCBCTVbE2vK7AMffE25D2cnPTnCdY1GnrjWjUbGhKBGFWvT6CTCvc5E8BsataPZw",
-    "market": "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep",
-    "marketName": "Will SOL be above $54 on Dec 8?",
-    "trader": "5aaThGyx1qK4gsQSNEp8vynw6bWRPSE3e2vM3iREtXue",
-    "internal": null,
-    "side": "Buy YES",
-    "volumeUsdc": 100,
-    "time": 1796640551
    }
   ],
   "method": "Trades = successful pm-AMM swap instructions on the seeded markets. Volume = |trader mUSDC balance delta| per tx (approx.; YES\u2194NO swaps excluded). Internal = builder/sponsor/vault/test wallets.",
   "totals": {
-   "trades": 34,
+   "trades": 35,
    "traders": 17,
    "externalTraders": 8,
    "internalTraders": 9,
-   "volumeUsdc": 375.2020410000001,
+   "volumeUsdc": 425.2020410000001,
    "volumeUnknown": 0,
-   "lastTrade": 1796667482
+   "lastTrade": 1796681166
   }
  }
 }
