@@ -18,6 +18,13 @@ import type { MarketRef, StatsResponse } from "../lib/stats";
 import { deserializeMarket } from "../lib/market-serialize";
 import type { MarketsApiResponse } from "../lib/market-serialize";
 import { SEEDED_MARKET_SNAPSHOT } from "../lib/seeded-markets-snapshot";
+import statsSeed from "../lib/stats-seed.json";
+
+// Static snapshot of verified traction (src/lib/stats-seed.json, kept current
+// by the stats-seed cron) so the traction section renders on first paint instead
+// of "Loading on-chain trades..." while /api/stats warms up. Marked stale: the
+// live fetch replaces it in the background.
+const SEEDED_STATS: StatsResponse = { ...(statsSeed.payload as StatsResponse), stale: true };
 import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
 
 type MarketRow = { pda: string; account: MarketAccount };
@@ -190,10 +197,10 @@ type BurnerClient = ReturnType<typeof useBurnerWallet>["client"];
 type BurnerConn = ReturnType<typeof useBurnerWallet>["connection"];
 
 function useStats(client: BurnerClient, connection: BurnerConn) {
-  const [stats, setStats] = useState<StatsResponse | null>(null);
+  const [stats, setStats] = useState<StatsResponse | null>(SEEDED_STATS);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
-  const [source, setSource] = useState("");
+  const [source, setSource] = useState("seeded snapshot");
   const [retrying, setRetrying] = useState(false);
   const load = useCallback(async () => {
     setLoading(true); setErr("");
