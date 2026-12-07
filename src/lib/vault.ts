@@ -24,7 +24,8 @@
  * Haircut: fixed 30% + expiry add-on, applied in the program to the
  * locked token count at live pm-AMM price (read on-chain from the market
  * account). Max win per position is $5, capped by what the pool can pay.
- * Phoenix stays an unsigned preview — the program never touches Phoenix.
+ * Positions live in the OneMargin program — Phoenix has not accepted the
+ * credit, so the program never touches Phoenix.
  *
  * Legacy: the previous custodial vault (EjnDEJnw…) + /api/vault-release
  * remain in place for the Dec 5 proof tokens (18.48331 YES) but are no
