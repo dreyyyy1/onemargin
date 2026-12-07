@@ -14,7 +14,7 @@ import bs58 from "bs58";
  * GLOBAL daily cap: it answers HTTP 429 {"error":"The faucet hit its daily
  * cap — try again in 9 h"} even for wallets that never claimed. A fresh
  * visitor then gets 0 mUSDC and cannot trade at all. This route sends a
- * small 20 mUSDC drip from the builder wallet (DRIP_SECRET, base58 secret
+ * small 10 mUSDC drip from the builder wallet (DRIP_SECRET, base58 secret
  * key, server-only env var — never NEXT_PUBLIC_) so a visitor can still
  * make $5 test trades and try the lock demo. Devnet only; mUSDC has no
  * real value. The pm-AMM faucet stays the first choice in the client
@@ -22,14 +22,14 @@ import bs58 from "bs58";
  */
 const RPCS = ["https://devnet.rpcpool.com", "https://api.devnet.solana.com"];
 const USDC_MINT = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ"); // mUSDC, 6 dp
-const DRIP_RAW = 20_000_000; // 20 mUSDC
+const DRIP_RAW = 10_000_000; // 10 mUSDC
 const SKIP_ABOVE_RAW = 10_000_000; // wallet already has >= 10 mUSDC: no drip needed
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Rate limits (in-memory, per server instance): without these, one loop
 // could drain the builder's mUSDC 20 at a time and kill the demo.
 const WALLET_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 1 drip per wallet per 24h
-const GLOBAL_CAP_PER_DAY = 40; // ~800 mUSDC/day max draw on the builder
+const GLOBAL_CAP_PER_DAY = 40; // ~400 mUSDC/day max draw on the builder
 const lastDripByWallet = new Map<string, number>();
 const dripTimes: number[] = [];
 
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
     if (limited) return NextResponse.json({ error: limited }, { status: 429 });
     const signature = await drip(builder, wallet);
     recordDrip(wallet.toBase58());
-    return NextResponse.json({ ok: true, signature, amount: 20, source: "drip" });
+    return NextResponse.json({ ok: true, signature, amount: 10, source: "drip" });
   } catch (e) {
     return NextResponse.json({ error: String(e).slice(0, 200) }, { status: 502 });
   }
