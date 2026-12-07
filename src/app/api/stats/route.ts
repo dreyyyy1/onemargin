@@ -105,10 +105,16 @@ async function refreshOnce(): Promise<void> {
   console.error("[stats] refresh failed:", String(lastErr).slice(0, 200));
 }
 
-/** Single-flight background refresh; safe to call from any request. */
-function scheduleRefresh() {
-  if (refreshing) return;
-  refreshing = refreshOnce().catch(() => undefined).finally(() => { refreshing = null; });
+/**
+ * Single-flight background refresh; safe to call from any request.
+ * Returns the in-flight promise so after() can await it — on serverless
+ * the function is frozen after the response unless the after() callback
+ * returns a promise for its work (returning void lets the refresh die
+ * mid-scan; observed live 2026-12-07: cache stayed empty 35s+).
+ */
+function scheduleRefresh(): Promise<void> {
+  if (!refreshing) refreshing = refreshOnce().catch(() => undefined).finally(() => { refreshing = null; });
+  return refreshing;
 }
 
 export async function GET() {
