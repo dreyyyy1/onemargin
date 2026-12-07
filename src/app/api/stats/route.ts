@@ -4,6 +4,7 @@ import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 import { fetchStats, METHOD } from "../../../lib/stats";
 import type { MarketRef, StatsResponse } from "../../../lib/stats";
+import seedFile from "../../../lib/stats-seed.json";
 import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, MONTHLY_55_MARKET_NAME, MONTHLY_55_MARKET_PDA, MONTHLY_70_MARKET_NAME, MONTHLY_70_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../../../lib/config";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,17 @@ const PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y")
 const MUSDC = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
 const CACHE_MS = 300_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-let cache: { at: number; data: StatsResponse } | null = null;
+/**
+ * Seeded cache: a snapshot of verified on-chain traction (see
+ * lib/stats-seed.json) so a cold serverless instance serves REAL numbers
+ * instantly instead of a loading placeholder for minutes while the first
+ * scan fights RPC throttling. The payload is honestly old (generatedAt is
+ * the snapshot time, served with stale: true) and the background refresh
+ * replaces it with fresh data. New trades since the snapshot appear as soon
+ * as any refresh completes.
+ */
+const seedPayload = seedFile.payload as StatsResponse;
+let cache: { at: number; data: StatsResponse } | null = { at: seedPayload.generatedAt, data: seedPayload };
 let refreshing: Promise<void> | null = null;
 /**
  * Herd guard: a cold hit on EVERY serverless instance starts its own full
