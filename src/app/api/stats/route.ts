@@ -76,12 +76,12 @@ function loadingPayload(): StatsResponse {
   };
 }
 
-async function withMints(conn: Connection, refs: MarketRef[]): Promise<MarketRef[]> {
+async function withMints(conns: Connection[], refs: MarketRef[]): Promise<MarketRef[]> {
   try {
-    const client = readOnlyClient(conn);
-    return await Promise.all(refs.map(async (r) => {
+    return await Promise.all(refs.map(async (r, i) => {
       const cached = mintCache.get(r.pda);
       if (cached) return { ...r, ...cached };
+      const client = readOnlyClient(conns[i % conns.length]);
       const acct = await client.fetchMarket(new PublicKey(r.pda)).catch(() => null);
       if (!acct) return r;
       const mints = { yesMint: acct.yesMint.toBase58(), noMint: acct.noMint.toBase58() };
@@ -93,13 +93,12 @@ async function withMints(conn: Connection, refs: MarketRef[]): Promise<MarketRef
 
 async function refreshOnce(): Promise<void> {
   const refs = marketRefs();
+  const conns = RPCS.map((rpc) => new Connection(rpc, { commitment: "confirmed", httpAgent: false }));
   let lastErr: unknown;
-  // One pass per RPC (fetchStats retries internally); a second full pass
-  // under throttling just multiplies the load that caused the 429s.
-  for (const rpc of RPCS) {
+  // Two attempts, RPCs round-robined inside the scan (see lib/stats.ts).
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const conn = new Connection(rpc, { commitment: "confirmed", httpAgent: false });
-      const data = await fetchStats(conn, await withMints(conn, refs), 40);
+      const data = await fetchStats(conns, await withMints(conns, refs), 40);
       cache = { at: Date.now(), data };
       return;
     } catch (e) {
