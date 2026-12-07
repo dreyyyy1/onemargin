@@ -89,7 +89,7 @@ export async function getBalances(connection: Connection, owner: PublicKey): Pro
 }
 
 export type FundResult =
-  | { funded: true; signature: string; usdc: number; sol: number }
+  | { funded: true; signature: string; usdc: number; sol: number; source?: "faucet" | "drip" }
   | { funded: false; reason: string; retryAfterSecs?: number };
 
 /**
@@ -110,11 +110,36 @@ export async function fundBurner(connection: Connection, owner: PublicKey): Prom
       return { funded: false, reason: body.error ?? `faucet ${res.status}`, retryAfterSecs: retry };
     }
     await connection.confirmTransaction(body.signature, "confirmed");
-    return { funded: true, signature: body.signature, usdc: body.amount, sol: body.sol ?? 0 };
+    return { funded: true, signature: body.signature, usdc: body.amount, sol: body.sol ?? 0, source: "faucet" };
   } catch (e) {
     // fetch() only throws on network / CORS failures, with a cryptic message.
     const msg = e instanceof Error ? e.message : String(e);
     return { funded: false, reason: `faucet unreachable (${msg})` };
+  }
+}
+
+/**
+ * OneMargin mUSDC drip (server route, /api/faucet): 20 mUSDC from the
+ * builder wallet, used ONLY when the pm-AMM faucet fails — it has a global
+ * daily cap and answers 429 "The faucet hit its daily cap — try again in
+ * 9 h" even for wallets that never claimed. Never throws; a refusal comes
+ * back as `{ funded: false, reason }`. On static hosting (GitHub Pages)
+ * /api/faucet 404s and this returns false.
+ */
+export async function requestDrip(owner: PublicKey): Promise<FundResult> {
+  try {
+    const res = await fetch("/api/faucet", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ wallet: owner.toBase58() }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { funded: false, reason: body.error ?? `drip ${res.status}` };
+    if (body.skipped) return { funded: true, signature: "", usdc: body.usdc ?? 0, sol: 0, source: "drip" };
+    return { funded: true, signature: body.signature, usdc: body.amount ?? 20, sol: 0, source: "drip" };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { funded: false, reason: `drip unreachable (${msg})` };
   }
 }
 
@@ -143,11 +168,16 @@ export async function requestSponsor(owner: PublicKey): Promise<boolean> {
   }
 }
 
-/** Fund the wallet if it is low on SOL or mUSDC (faucet, then sponsor for SOL). */
+/** Fund the wallet if it is low on SOL or mUSDC (faucet, then drip fallback, then sponsor for SOL). */
 export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const before = await getBalances(connection, owner);
   if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null };
-  const fund = await fundBurner(connection, owner);
+  let fund: FundResult = await fundBurner(connection, owner);
+  if (!fund.funded && before.usdc < LOW.usdc) {
+    // pm-AMM faucet has a global daily cap (429 "hit its daily cap") — fall
+    // back to the OneMargin 20 mUSDC drip before giving up.
+    fund = await requestDrip(owner);
+  }
   let balances = fund.funded ? await getBalances(connection, owner) : before;
   if (balances.sol < LOW.sol && (await requestSponsor(owner))) {
     balances = await getBalances(connection, owner);
