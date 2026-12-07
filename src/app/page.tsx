@@ -17,6 +17,7 @@ import { fetchStats } from "../lib/stats";
 import type { MarketRef, StatsResponse } from "../lib/stats";
 import { deserializeMarket } from "../lib/market-serialize";
 import type { MarketsApiResponse } from "../lib/market-serialize";
+import { SEEDED_MARKET_SNAPSHOT } from "../lib/seeded-markets-snapshot";
 import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, SEEDED_MARKET_PDAS, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../lib/config";
 
 type MarketRow = { pda: string; account: MarketAccount };
@@ -66,11 +67,23 @@ async function fetchJsonTimeout(url: string, ms: number): Promise<unknown> {
   } finally { clearTimeout(t); }
 }
 
+// Static snapshot of the seeded markets (see src/lib/seeded-markets-snapshot.ts)
+// so the table renders on first paint instead of "Loading markets..." while the
+// devnet RPC warms up (~30s). Prices are stale until the live fetch replaces
+// them; rows are filtered to unexpired markets at init.
+function seededSnapshotRows(): MarketRow[] {
+  const now = Math.floor(Date.now() / 1000);
+  return SEEDED_MARKET_SNAPSHOT.filter(
+    (m) => !m.account.resolved && Number(m.account.endTs) > now,
+  ).map((m) => ({ pda: m.pda, account: deserializeMarket(m.account) }));
+}
+
 function useMarkets(client: ReturnType<typeof useBurnerWallet>["client"]) {
-  const [markets, setMarkets] = useState<MarketRow[]>([]);
+  const [markets, setMarkets] = useState<MarketRow[]>(seededSnapshotRows);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [retrying, setRetrying] = useState(false);
+  const [liveLoaded, setLiveLoaded] = useState(false);
   const load = useCallback(async () => {
     setLoading(true); setErr("");
     const apply = (all: MarketRow[]) => {
@@ -85,6 +98,7 @@ function useMarkets(client: ReturnType<typeof useBurnerWallet>["client"]) {
         .filter((r) => r.account.endTs.toNumber() > now + 86_400)
         .sort((a, b) => b.account.endTs.toNumber() - a.account.endTs.toNumber());
       setMarkets([...seeded, ...rest].slice(0, 20));
+      setLiveLoaded(true);
     };
     try {
       // Fast path: server-side /api/markets (cached, seeded first). Phones
@@ -120,15 +134,16 @@ function useMarkets(client: ReturnType<typeof useBurnerWallet>["client"]) {
     } finally { setLoading(false); }
   }, [client]);
   useEffect(() => { load(); }, [load]);
-  // Auto-retry with backoff while we have nothing to show (mobile RPC stalls).
+  // Auto-retry with backoff while live data has not arrived yet (the static
+  // snapshot is on screen meanwhile, so retry even though rows exist).
   useEffect(() => {
-    if (!retrying || markets.length > 0) return;
+    if (!retrying || liveLoaded) return;
     let n = 0;
     let timer: ReturnType<typeof setTimeout>;
     const tick = () => { n += 1; load(); if (n < 4) timer = setTimeout(tick, [6_000, 15_000, 35_000][n - 1] ?? 35_000); };
     timer = setTimeout(tick, 6_000);
     return () => clearTimeout(timer);
-  }, [retrying, markets.length, load]);
+  }, [retrying, liveLoaded, load]);
   return { markets, loading, err, retrying, load };
 }
 
@@ -322,6 +337,7 @@ function MarketsSection(p: {
       {p.quote && <div className="card" style={{ background: "#0a0f1c", padding: 12 }}><b>Quote preview:</b> <span className="small">{p.quote}</span></div>}
       {p.err && rows.length === 0 && <p className="bad">{p.err} <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
       {p.retrying && rows.length === 0 && <p className="small warn">Devnet RPC is busy (rate-limited) — retrying automatically…</p>}
+      {p.retrying && rows.length > 0 && <p className="small warn">Showing cached markets — updating prices…</p>}
       {p.loading && rows.length === 0 ? <><div className="skel" /><div className="skel" /><div className="skel" /><p className="small">Loading markets…</p></> : null}
       {!p.loading && !p.retrying && rows.length === 0 && <p className="small">No live markets match. <button className="ghost" onClick={p.onRefresh}>Retry</button></p>}
       <div className="tableScroll"><table className="cardTable"><thead><tr><th>Market</th><th>YES / NO</th><th>Ends in</th><th>Expiry haircut</th><th>Trade</th></tr></thead><tbody>
