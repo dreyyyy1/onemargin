@@ -1,1 +1,132 @@
-aW1wb3J0IHsgTmV4dFJlc3BvbnNlIH0gZnJvbSAibmV4dC9zZXJ2ZXIiOwppbXBvcnQgeyBDb25uZWN0aW9uLCBLZXlwYWlyLCBQdWJsaWNLZXksIFRyYW5zYWN0aW9uLCBWZXJzaW9uZWRUcmFuc2FjdGlvbiB9IGZyb20gIkBzb2xhbmEvd2ViMy5qcyI7CmltcG9ydCB7IEFuY2hvclByb3ZpZGVyIH0gZnJvbSAiQGFuY2hvci1sYW5nL2NvcmUiOwppbXBvcnQgeyBQbUFtbUNsaWVudCB9IGZyb20gIkBwbS1hbW0vc2RrIjsKaW1wb3J0IHR5cGUgeyBNYXJrZXRBY2NvdW50IH0gZnJvbSAiQHBtLWFtbS9zZGsiOwppbXBvcnQgeyBmZXRjaE1hcmtldHMsIG1hcmtldFN0YXRlIH0gZnJvbSAiLi4vLi4vLi4vbGliL3BtLWFtbS1oZWxwZXJzIjsKaW1wb3J0IHsgc2VyaWFsaXplTWFya2V0IH0gZnJvbSAiLi4vLi4vLi4vbGliL21hcmtldC1zZXJpYWxpemUiOwppbXBvcnQgdHlwZSB7IE1hcmtldEFwaVJvdywgTWFya2V0c0FwaVJlc3BvbnNlIH0gZnJvbSAiLi4vLi4vLi4vbGliL21hcmtldC1zZXJpYWxpemUiOwppbXBvcnQgeyBTRUVERURfTUFSS0VUX1BEQVMgfSBmcm9tICIuLi8uLi8uLi9saWIvY29uZmlnIjsKCi8qKgogKiBTZXJ2ZXItc2lkZSBtYXJrZXQgbGlzdCBzbyBtb2JpbGUgYnJvd3NlcnMgZG9uJ3QgZWFjaCBmaXJlIGEgaGVhdnkKICogZ2V0UHJvZ3JhbUFjY291bnRzIGF0IHRoZSByYXRlLWxpbWl0ZWQgcHVibGljIGRldm5ldCBSUENzICh0aGUgY2F1c2Ugb2YKICogIm1hcmtldHMgbm90IGxvYWRpbmciIG9uIHBob25lczogNDI5IHN0b3JtcyArIG11bHRpLW1pbnV0ZSBzdGFsbHMpLgogKgogKiBPbmUgdXBzdHJlYW0gZmV0Y2ggcGVyIGNhY2hlIHdpbmRvdyBzZXJ2ZXMgZXZlcnkgdmlzaXRvci4gT24gUlBDIGZhaWx1cmUKICogdGhlIGxhc3QgZ29vZCBwYXlsb2FkIGlzIHNlcnZlZCB3aXRoIGBzdGFsZTogdHJ1ZWAgaW5zdGVhZCBvZiBhbiBlcnJvci4KICogUmVhZC1vbmx5OyB0aHJvd2F3YXkga2V5cGFpciBvbmx5IGNvbnN0cnVjdHMgdGhlIFNESyBjbGllbnQuCiAqLwpjb25zdCBSUENTID0gWyJodHRwczovL2Rldm5ldC5ycGNwb29sLmNvbSIsICJodHRwczovL2FwaS5kZXZuZXQuc29sYW5hLmNvbSJdOwpjb25zdCBQUk9HUkFNX0lEID0gbmV3IFB1YmxpY0tleSgiR1YxRk1HSFJZQmpRTGFnaEU1Zm5HdVlDdUNjcGR0M0dENXhFWDNUd04xNnkiKTsKY29uc3QgTVVTREMgPSBuZXcgUHVibGljS2V5KCIzV1E4aENxVE53anJoOFd6RTJYeW9ab1VyZDFtaVBjd1dmTWttRlBVTUVXWiIpOwpjb25zdCBDQUNIRV9NUyA9IDQ1XzAwMDsKY29uc3QgTUFYX1JPV1MgPSA2MDsKY29uc3Qgc2xlZXAgPSAobXM6IG51bWJlcikgPT4gbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgbXMpKTsKCmxldCBjYWNoZTogeyBhdDogbnVtYmVyOyBkYXRhOiBNYXJrZXRzQXBpUmVzcG9uc2UgfSB8IG51bGwgPSBudWxsOwoKZnVuY3Rpb24gcmVhZE9ubHlDbGllbnQoY29ubjogQ29ubmVjdGlvbik6IFBtQW1tQ2xpZW50IHsKICBjb25zdCBrcCA9IEtleXBhaXIuZ2VuZXJhdGUoKTsKICBjb25zdCBzaWduID0gPFQgZXh0ZW5kcyBUcmFuc2FjdGlvbiB8IFZlcnNpb25lZFRyYW5zYWN0aW9uPih0eDogVCk6IFQgPT4gdHg7CiAgY29uc3Qgd2FsbGV0ID0gewogICAgcHVibGljS2V5OiBrcC5wdWJsaWNLZXksIHBheWVyOiBrcCwKICAgIHNpZ25UcmFuc2FjdGlvbjogYXN5bmMgPFQgZXh0ZW5kcyBUcmFuc2FjdGlvbiB8IFZlcnNpb25lZFRyYW5zYWN0aW9uPih0eDogVCkgPT4gc2lnbih0eCksCiAgICBzaWduQWxsVHJhbnNhY3Rpb25zOiBhc3luYyA8VCBleHRlbmRzIFRyYW5zYWN0aW9uIHwgVmVyc2lvbmVkVHJhbnNhY3Rpb24+KHR4czogVFtdKSA9PiB0eHMubWFwKHNpZ24pLAogIH07CiAgcmV0dXJuIFBtQW1tQ2xpZW50LmZyb21Qcm92aWRlcihuZXcgQW5jaG9yUHJvdmlkZXIoY29ubiwgd2FsbGV0LCB7IGNvbW1pdG1lbnQ6ICJjb25maXJtZWQiIH0pLCBQUk9HUkFNX0lELCBNVVNEQyk7Cn0KCmNvbnN0IGRlY29kZU5hbWUgPSAobTogTWFya2V0QWNjb3VudCkgPT4gQnVmZmVyLmZyb20obS5uYW1lKS50b1N0cmluZygpLnJlcGxhY2UoL1wwL2csICIiKTsKCmZ1bmN0aW9uIHRvUm93KHBkYTogc3RyaW5nLCBhY2NvdW50OiBNYXJrZXRBY2NvdW50LCBzZWVkZWQ6IGJvb2xlYW4pOiBNYXJrZXRBcGlSb3cgewogIGNvbnN0IHN0ID0gbWFya2V0U3RhdGUoYWNjb3VudCk7CiAgcmV0dXJuIHsKICAgIHBkYSwKICAgIG5hbWU6IGRlY29kZU5hbWUoYWNjb3VudCksCiAgICB5ZXNQcmljZTogc3QucHJpY2UsCiAgICBub1ByaWNlOiAxIC0gc3QucHJpY2UsCiAgICBlbmRUczogYWNjb3VudC5lbmRUcy50b051bWJlcigpLAogICAgeWVzTWludDogYWNjb3VudC55ZXNNaW50LnRvQmFzZTU4KCksCiAgICBub01pbnQ6IGFjY291bnQubm9NaW50LnRvQmFzZTU4KCksCiAgICBzZWVkZWQsCiAgICBhY2NvdW50OiBzZXJpYWxpemVNYXJrZXQoYWNjb3VudCksCiAgfTsKfQoKYXN5bmMgZnVuY3Rpb24gZmV0Y2hPbmNlKHJwYzogc3RyaW5nKTogUHJvbWlzZTxNYXJrZXRzQXBpUmVzcG9uc2U+IHsKICBjb25zdCBjb25uID0gbmV3IENvbm5lY3Rpb24ocnBjLCB7IGNvbW1pdG1lbnQ6ICJjb25maXJtZWQiLCBodHRwQWdlbnQ6IGZhbHNlIH0pOwogIGNvbnN0IGNsaWVudCA9IHJlYWRPbmx5Q2xpZW50KGNvbm4pOwogIGNvbnN0IG5vdyA9IE1hdGguZmxvb3IoRGF0ZS5ub3coKSAvIDEwMDApOwoKICAvLyBTZWVkZWQgbWFya2V0cyBmaXJzdCAoY2hlYXAgZmV0Y2hNdWx0aXBsZSwgYWx3YXlzIGluY2x1ZGVkKS4KICBjb25zdCBzZWVkZWRQa3MgPSBTRUVERURfTUFSS0VUX1BEQVMubWFwKChwKSA9PiBuZXcgUHVibGljS2V5KHApKTsKICBjb25zdCBzZWVkZWRBY2N0cyA9IGF3YWl0IGZldGNoTWFya2V0cyhjbGllbnQsIHNlZWRlZFBrcyk7CiAgY29uc3Qgcm93czogTWFya2V0QXBpUm93W10gPSBbXTsKICBjb25zdCBzZWVuID0gbmV3IFNldDxzdHJpbmc+KCk7CiAgc2VlZGVkQWNjdHMuZm9yRWFjaCgoYWNjdCwgaSkgPT4gewogICAgaWYgKCFhY2N0KSByZXR1cm47CiAgICBjb25zdCBwZGEgPSBTRUVERURfTUFSS0VUX1BEQVNbaV07CiAgICBzZWVuLmFkZChwZGEpOwogICAgcm93cy5wdXNoKHRvUm93KHBkYSwgYWNjdCwgdHJ1ZSkpOwogIH0pOwoKICAvLyBCb3VuZGVkIHNldCBvZiBsaXZlIHB1YmxpYyBtYXJrZXRzIChvbmUgZ2V0UHJvZ3JhbUFjY291bnRzIHBlciB3aW5kb3cpLgogIC8vIEhvdXJseSBtYXJrZXRzIChvdGhlciB0ZWFtcycgMWggbWFya2V0cykgYXJlIGhpZGRlbiBmcm9tIHRoZSBtYWluIGxpc3Q6CiAgLy8gb25seSBwdWJsaWMgbWFya2V0cyBsaXZpbmcgbG9uZ2VyIHRoYW4gMjRoIGFyZSBzaG93biwgbG9uZ2VzdC1saXZlZAogIC8vIGZpcnN0LiBXZSBjYW5ub3QgZGVsZXRlIHRoZW0gZnJvbSBwbS1BTU0g4oCUIHRoaXMgaXMgZGlzcGxheSBvbmx5LgogIC8vIFNlZWRlZCBtYXJrZXRzIGFyZSBhbHdheXMgaW5jbHVkZWQgYWJvdmUsIHJlZ2FyZGxlc3Mgb2YgZXhwaXJ5LgogIGNvbnN0IGFsbCA9IGF3YWl0IGNsaWVudC5mZXRjaEFsbE1hcmtldHMoNDQzKTsKICBjb25zdCBsaXZlID0gYWxsCiAgICAubWFwKChyKSA9PiAoeyBwZGE6IHIucHVibGljS2V5LnRvQmFzZTU4KCksIGFjY291bnQ6IHIuYWNjb3VudCB9KSkKICAgIC5maWx0ZXIoKHIpID0+ICFzZWVuLmhhcyhyLnBkYSkpCiAgICAuZmlsdGVyKChyKSA9PiAhci5hY2NvdW50LnJlc29sdmVkICYmIHIuYWNjb3VudC5lbmRUcy50b051bWJlcigpID4gbm93ICsgODZfNDAwKQogICAgLmZpbHRlcigocikgPT4gIWRlY29kZU5hbWUoci5hY2NvdW50KS50b0xvd2VyQ2FzZSgpLmluY2x1ZGVzKCJjYXBtYXJrZXRzIikpCiAgICAuc29ydCgoYSwgYikgPT4gYi5hY2NvdW50LmVuZFRzLnRvTnVtYmVyKCkgLSBhLmFjY291bnQuZW5kVHMudG9OdW1iZXIoKSk7CiAgZm9yIChjb25zdCByIG9mIGxpdmUpIHsKICAgIGlmIChyb3dzLmxlbmd0aCA+PSBNQVhfUk9XUykgYnJlYWs7CiAgICByb3dzLnB1c2godG9Sb3coci5wZGEsIHIuYWNjb3VudCwgZmFsc2UpKTsKICB9CiAgcmV0dXJuIHsgZ2VuZXJhdGVkQXQ6IERhdGUubm93KCksIG1hcmtldHM6IHJvd3MgfTsKfQoKZXhwb3J0IGFzeW5jIGZ1bmN0aW9uIEdFVCgpIHsKICBpZiAoY2FjaGUgJiYgRGF0ZS5ub3coKSAtIGNhY2hlLmF0IDwgQ0FDSEVfTVMpIHJldHVybiBOZXh0UmVzcG9uc2UuanNvbihjYWNoZS5kYXRhKTsKICBsZXQgbGFzdEVycjogdW5rbm93bjsKICBmb3IgKGNvbnN0IHJwYyBvZiBSUENTKSB7CiAgICBmb3IgKGxldCBhdHRlbXB0ID0gMDsgYXR0ZW1wdCA8IDI7IGF0dGVtcHQrKykgewogICAgICB0cnkgewogICAgICAgIGNvbnN0IGRhdGEgPSBhd2FpdCBmZXRjaE9uY2UocnBjKTsKICAgICAgICBjYWNoZSA9IHsgYXQ6IERhdGUubm93KCksIGRhdGEgfTsKICAgICAgICByZXR1cm4gTmV4dFJlc3BvbnNlLmpzb24oZGF0YSk7CiAgICAgIH0gY2F0Y2ggKGUpIHsKICAgICAgICBsYXN0RXJyID0gZTsKICAgICAgICBhd2FpdCBzbGVlcCgxMjAwICogKGF0dGVtcHQgKyAxKSk7CiAgICAgIH0KICAgIH0KICB9CiAgLy8gTmV2ZXIgZmFpbCB0aGUgcGFnZSB3aGVuIHdlIGhhdmUgYW55dGhpbmcgY2FjaGVkLgogIGlmIChjYWNoZSkgcmV0dXJuIE5leHRSZXNwb25zZS5qc29uKHsgLi4uY2FjaGUuZGF0YSwgc3RhbGU6IHRydWUgfSk7CiAgcmV0dXJuIE5leHRSZXNwb25zZS5qc29uKHsgZXJyb3I6IFN0cmluZyhsYXN0RXJyKS5zbGljZSgwLCAyMDApIH0sIHsgc3RhdHVzOiA1MDIgfSk7Cn0K
+import { NextResponse, after } from "next/server";
+import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { AnchorProvider } from "@anchor-lang/core";
+import { PmAmmClient } from "@pm-amm/sdk";
+import type { MarketAccount } from "@pm-amm/sdk";
+import { fetchMarkets, marketState } from "../../../lib/pm-amm-helpers";
+import { serializeMarket } from "../../../lib/market-serialize";
+import type { MarketApiRow, MarketsApiResponse } from "../../../lib/market-serialize";
+import { SEEDED_MARKET_PDAS } from "../../../lib/config";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+/**
+ * Server-side market list so mobile browsers don't each fire a heavy
+ * getProgramAccounts at the rate-limited public devnet RPCs (the cause of
+ * "markets not loading" on phones: 429 storms + multi-minute stalls).
+ *
+ * Stale-while-revalidate (2026-12-07, same fix as /api/stats): the last good
+ * payload is served immediately and refreshed in the background via after(),
+ * so a cold instance never makes the visitor wait on getProgramAccounts.
+ * On a truly empty cache a minimal loading payload is returned at once.
+ */
+const RPCS = ["https://devnet.rpcpool.com", "https://api.devnet.solana.com"];
+const PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
+const MUSDC = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
+const CACHE_MS = 45_000;
+const MAX_ROWS = 60;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let cache: { at: number; data: MarketsApiResponse } | null = null;
+let refreshing: Promise<void> | null = null;
+
+function readOnlyClient(conn: Connection): PmAmmClient {
+  const kp = Keypair.generate();
+  const sign = <T extends Transaction | VersionedTransaction>(tx: T): T => tx;
+  const wallet = {
+    publicKey: kp.publicKey, payer: kp,
+    signTransaction: async <T extends Transaction | VersionedTransaction>(tx: T) => sign(tx),
+    signAllTransactions: async <T extends Transaction | VersionedTransaction>(txs: T[]) => txs.map(sign),
+  };
+  return PmAmmClient.fromProvider(new AnchorProvider(conn, wallet, { commitment: "confirmed" }), PROGRAM_ID, MUSDC);
+}
+
+const decodeName = (m: MarketAccount) => Buffer.from(m.name).toString().replace(/\0/g, "");
+
+function toRow(pda: string, account: MarketAccount, seeded: boolean): MarketApiRow {
+  const st = marketState(account);
+  return {
+    pda,
+    name: decodeName(account),
+    yesPrice: st.price,
+    noPrice: 1 - st.price,
+    endTs: account.endTs.toNumber(),
+    yesMint: account.yesMint.toBase58(),
+    noMint: account.noMint.toBase58(),
+    seeded,
+    account: serializeMarket(account),
+  };
+}
+
+async function fetchOnce(rpc: string): Promise<MarketsApiResponse> {
+  const conn = new Connection(rpc, { commitment: "confirmed", httpAgent: false });
+  const client = readOnlyClient(conn);
+  const now = Math.floor(Date.now() / 1000);
+
+  // Seeded markets first (cheap fetchMultiple, always included).
+  const seededPks = SEEDED_MARKET_PDAS.map((p) => new PublicKey(p));
+  const seededAccts = await fetchMarkets(client, seededPks);
+  const rows: MarketApiRow[] = [];
+  const seen = new Set<string>();
+  seededAccts.forEach((acct, i) => {
+    if (!acct) return;
+    const pda = SEEDED_MARKET_PDAS[i];
+    seen.add(pda);
+    rows.push(toRow(pda, acct, true));
+  });
+
+  // Bounded set of live public markets (one getProgramAccounts per window).
+  // Hourly markets (other teams' 1h markets) are hidden from the main list:
+  // only public markets living longer than 24h are shown, longest-lived
+  // first. We cannot delete them from pm-AMM — this is display only.
+  // Seeded markets are always included above, regardless of expiry.
+  const all = await client.fetchAllMarkets(443);
+  const live = all
+    .map((r) => ({ pda: r.publicKey.toBase58(), account: r.account }))
+    .filter((r) => !seen.has(r.pda))
+    .filter((r) => !r.account.resolved && r.account.endTs.toNumber() > now + 86_400)
+    .filter((r) => !decodeName(r.account).toLowerCase().includes("capmarkets"))
+    .sort((a, b) => b.account.endTs.toNumber() - a.account.endTs.toNumber());
+  for (const r of live) {
+    if (rows.length >= MAX_ROWS) break;
+    rows.push(toRow(r.pda, r.account, false));
+  }
+  return { generatedAt: Date.now(), markets: rows };
+}
+
+export async function GET() {
+  if (cache) {
+    if (Date.now() - cache.at >= CACHE_MS) {
+      after(() => scheduleRefresh());
+      return NextResponse.json({ ...cache.data, stale: true });
+    }
+    return NextResponse.json(cache.data);
+  }
+  after(() => scheduleRefresh());
+  return NextResponse.json({ generatedAt: 0, loading: true, markets: [] });
+}
+
+async function refreshOnce(): Promise<void> {
+  let lastErr: unknown;
+  for (const rpc of RPCS) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const data = await fetchOnce(rpc);
+        cache = { at: Date.now(), data };
+        return;
+      } catch (e) {
+        lastErr = e;
+        await sleep(1200 * (attempt + 1));
+      }
+    }
+  }
+  // Failed refresh: keep the old cache (served stale); log for diagnosis.
+  console.error("[markets] refresh failed:", String(lastErr).slice(0, 200));
+}
+
+/** Single-flight background refresh; safe to call from any request. */
+function scheduleRefresh() {
+  if (refreshing) return;
+  refreshing = refreshOnce().catch(() => undefined).finally(() => { refreshing = null; });
+}
