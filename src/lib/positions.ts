@@ -1,7 +1,8 @@
 /**
- * Multi-position perp preview math.
+ * Multi-position on-chain position math.
  *
- * All positions are UNSIGNED previews (no Phoenix fills) margined against
+ * All positions live in on-chain Position accounts in the OneMargin program
+ * (no Phoenix fills — Phoenix has not accepted the credit), margined against
  * the vault credit from pm-AMM outcome-token collateral. Formulas match
  * onemargin.ts / risk.ts:
  *   notional      = marginUsd * leverage
