@@ -30,6 +30,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let cache: { at: number; data: MarketsApiResponse } | null = null;
 let refreshing: Promise<void> | null = null;
+/**
+ * Herd guard: a cold hit on EVERY serverless instance starts its own full
+ * scan, and N concurrent scans multiply the RPC 429s that slow them all
+ * down. At most one refresh attempt per 45s per instance.
+ */
+let lastAttemptAt = 0;
 
 function readOnlyClient(conn: Connection): PmAmmClient {
   const kp = Keypair.generate();
@@ -133,6 +139,9 @@ async function refreshOnce(): Promise<void> {
  * mid-scan; observed live 2026-12-07: cache stayed empty 35s+).
  */
 function scheduleRefresh(): Promise<void> {
-  if (!refreshing) refreshing = refreshOnce().catch(() => undefined).finally(() => { refreshing = null; });
+  if (refreshing) return refreshing;
+  if (Date.now() - lastAttemptAt < 45_000) return Promise.resolve();
+  lastAttemptAt = Date.now();
+  refreshing = refreshOnce().catch(() => undefined).finally(() => { refreshing = null; });
   return refreshing;
 }
