@@ -1,5 +1,5 @@
 /**
- * OneMargin vault lock (devnet) — program custody.
+ * OneMargin vault lock (devnet) — program custody, v2.
  *
  * Locking calls the `onemargin_lock` Anchor program
  * (Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1): YES/NO tokens move from
@@ -8,19 +8,29 @@
  * those tokens and physically cannot sell them. Margin credit is computed
  * from the on-chain LockRecord amounts only after the lock confirms.
  *
- * Release is a program instruction carrying the exact market + mint +
- * amount. The program refuses release while `credit_in_use` is set
- * (CreditInUse), above the locked amount (InsufficientLocked), or for a
- * non-owner — no server key exists anywhere in this flow. The app sets
- * `credit_in_use` when the first preview position opens and clears it when
- * the last one closes (user-attested: preview positions are off-chain, so
- * the program cannot observe them directly — see README honest limits).
+ * v2 — positions live in the program. `open_position` writes a Position
+ * account (side, leverage, entry SOL price read on-chain from the Pyth
+ * push account, max loss and max win in dollars, both FIXED at open) and
+ * marks the lock in use; the house pool reserves the max win first, and
+ * open fails if the pool cannot cover it. `close_position` can be called
+ * by anyone at a fresh Pyth price: a win pays the WRITTEN max-win amount
+ * from the pool, a loss through the loss line pays the written loss and
+ * sends the locked tokens to the pool, and after the deadline anyone can
+ * settle. Release refuses while a position is open (the position account
+ * must already be closed, or no position account exists for that lock).
+ * There is NO instruction that lets the owner mark or clear the in-use
+ * flag — the program sets it on open and clears it on close/settle.
+ *
+ * Haircut: fixed 30% + expiry add-on, applied in the program to the
+ * locked token count at live pm-AMM price (read on-chain from the market
+ * account). Max win per position is $5, capped by what the pool can pay.
+ * Phoenix stays an unsigned preview — the program never touches Phoenix.
  *
  * Legacy: the previous custodial vault (EjnDEJnw…) + /api/vault-release
  * remain in place for the Dec 5 proof tokens (18.48331 YES) but are no
  * longer used by the UI.
  */
-import { Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Connection, Keypair, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
@@ -34,6 +44,17 @@ import type { HoldingsResponse } from "./holdings";
 
 export const LOCK_PROGRAM_ADDR = "Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1";
 export const LOCK_PROGRAM_ID = new PublicKey(LOCK_PROGRAM_ADDR);
+
+/** Sponsored Pyth SOL/USD push account (read directly, no VAA). */
+export const PYTH_PUSH_ADDR = "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE";
+export const PYTH_PUSH_PK = new PublicKey(PYTH_PUSH_ADDR);
+
+/** mUSDC mint (house pool + payouts). */
+export const USDC_MINT_ADDR = "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ";
+export const USDC_MINT_PK = new PublicKey(USDC_MINT_ADDR);
+
+/** Max win per position, dollars — enforced on-chain (MaxWinTooLarge) and here. */
+export const MAX_WIN_USD = 5;
 
 /** Legacy custodial vault (pre-program flow; proof tokens only). */
 export const VAULT_ADDR = "EjnDEJnwCZBzB2Wz7bJ26u6U8yRLwYZmSbZY1vcitxsw";
@@ -105,11 +126,17 @@ async function rawBalance(conn: Connection, owner: PublicKey, mint: PublicKey, a
 const DISC = {
   lock: Buffer.from([21, 19, 208, 43, 237, 62, 255, 87]),
   release: Buffer.from([253, 249, 15, 206, 28, 127, 193, 241]),
-  setCreditInUse: Buffer.from([27, 247, 87, 235, 184, 187, 107, 112]),
+  openPosition: Buffer.from([135, 128, 47, 77, 15, 152, 240, 49]),
+  closePosition: Buffer.from([123, 134, 81, 0, 49, 68, 98, 98]),
 };
 const u64le = (n: string | number | bigint): Buffer => {
   const b = Buffer.alloc(8);
   b.writeBigUInt64LE(BigInt(n));
+  return b;
+};
+const u16le = (n: number): Buffer => {
+  const b = Buffer.alloc(2);
+  b.writeUInt16LE(n);
   return b;
 };
 
@@ -118,6 +145,16 @@ export function lockRecordPda(owner: PublicKey, market: PublicKey, mint: PublicK
     [Buffer.from("lock"), owner.toBuffer(), market.toBuffer(), mint.toBuffer()],
     LOCK_PROGRAM_ID,
   )[0];
+}
+
+/** Position PDA: ["position", lock_record]. One position per lock record. */
+export function positionPda(lockRecord: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("position"), lockRecord.toBuffer()], LOCK_PROGRAM_ID)[0];
+}
+
+/** House pool PDA: ["pool"]. Owns the pool mUSDC token account. */
+export function poolPda(): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("pool")], LOCK_PROGRAM_ID)[0];
 }
 
 function lockIx(owner: PublicKey, market: PublicKey, mint: PublicKey, amountRaw: string): TransactionInstruction {
@@ -138,19 +175,6 @@ function lockIx(owner: PublicKey, market: PublicKey, mint: PublicKey, amountRaw:
   });
 }
 
-function setCreditIx(owner: PublicKey, market: PublicKey, mint: PublicKey, inUse: boolean, creditAmountMicro: number): TransactionInstruction {
-  const record = lockRecordPda(owner, market, mint);
-  return new TransactionInstruction({
-    programId: LOCK_PROGRAM_ID,
-    keys: [
-      { pubkey: owner, isSigner: true, isWritable: false },
-      { pubkey: mint, isSigner: false, isWritable: false },
-      { pubkey: record, isSigner: false, isWritable: true },
-    ],
-    data: Buffer.concat([DISC.setCreditInUse, market.toBuffer(), Buffer.from([inUse ? 1 : 0]), u64le(Math.max(0, Math.round(creditAmountMicro)))]),
-  });
-}
-
 function releaseIx(owner: PublicKey, market: PublicKey, mint: PublicKey, amountRaw: string): TransactionInstruction {
   const record = lockRecordPda(owner, market, mint);
   return new TransactionInstruction({
@@ -159,11 +183,76 @@ function releaseIx(owner: PublicKey, market: PublicKey, mint: PublicKey, amountR
       { pubkey: owner, isSigner: true, isWritable: true },
       { pubkey: mint, isSigner: false, isWritable: false },
       { pubkey: record, isSigner: false, isWritable: true },
+      { pubkey: positionPda(record), isSigner: false, isWritable: false },
       { pubkey: getAssociatedTokenAddressSync(mint, owner), isSigner: false, isWritable: true },
       { pubkey: getAssociatedTokenAddressSync(mint, record, true), isSigner: false, isWritable: true },
       { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
     ],
     data: Buffer.concat([DISC.release, market.toBuffer(), u64le(amountRaw)]),
+  });
+}
+
+function openPositionIx(
+  owner: PublicKey,
+  market: PublicKey,
+  mint: PublicKey,
+  side: 0 | 1,
+  leverage: number,
+  maxLossMicro: number,
+  maxWinMicro: number,
+): TransactionInstruction {
+  const record = lockRecordPda(owner, market, mint);
+  const pool = poolPda();
+  return new TransactionInstruction({
+    programId: LOCK_PROGRAM_ID,
+    keys: [
+      { pubkey: owner, isSigner: true, isWritable: true },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: record, isSigner: false, isWritable: true },
+      { pubkey: positionPda(record), isSigner: false, isWritable: true },
+      { pubkey: market, isSigner: false, isWritable: false },
+      { pubkey: PYTH_PUSH_PK, isSigner: false, isWritable: false },
+      { pubkey: pool, isSigner: false, isWritable: true },
+      { pubkey: getAssociatedTokenAddressSync(USDC_MINT_PK, pool, true), isSigner: false, isWritable: true },
+      { pubkey: USDC_MINT_PK, isSigner: false, isWritable: false },
+      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([
+      DISC.openPosition,
+      market.toBuffer(),
+      Buffer.from([side]),
+      u16le(leverage),
+      u64le(maxLossMicro),
+      u64le(maxWinMicro),
+    ]),
+  });
+}
+
+function closePositionIx(caller: PublicKey, owner: PublicKey, market: PublicKey, mint: PublicKey): TransactionInstruction {
+  const record = lockRecordPda(owner, market, mint);
+  const pool = poolPda();
+  return new TransactionInstruction({
+    programId: LOCK_PROGRAM_ID,
+    keys: [
+      { pubkey: caller, isSigner: true, isWritable: true },
+      { pubkey: owner, isSigner: false, isWritable: true },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: record, isSigner: false, isWritable: true },
+      { pubkey: positionPda(record), isSigner: false, isWritable: true },
+      { pubkey: market, isSigner: false, isWritable: false },
+      { pubkey: PYTH_PUSH_PK, isSigner: false, isWritable: false },
+      { pubkey: pool, isSigner: false, isWritable: true },
+      { pubkey: getAssociatedTokenAddressSync(USDC_MINT_PK, pool, true), isSigner: false, isWritable: true },
+      { pubkey: USDC_MINT_PK, isSigner: false, isWritable: false },
+      { pubkey: getAssociatedTokenAddressSync(USDC_MINT_PK, owner), isSigner: false, isWritable: true },
+      { pubkey: getAssociatedTokenAddressSync(mint, pool, true), isSigner: false, isWritable: true },
+      { pubkey: getAssociatedTokenAddressSync(mint, record, true), isSigner: false, isWritable: true },
+      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: ASSOCIATED_TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.concat([DISC.closePosition, market.toBuffer()]),
   });
 }
 
@@ -192,6 +281,196 @@ async function fetchOnChainLock(conn: Connection, owner: PublicKey, market: Publ
   const info = await conn.getAccountInfo(lockRecordPda(owner, market, mint));
   if (!info || info.data.length < 122) return null;
   return parseLockRecordAccount(info.data as Buffer);
+}
+
+/* ---------------- v2: on-chain positions + house pool ---------------- */
+
+export interface OnChainPosition {
+  pda: string; // position account base58
+  lockRecord: string;
+  market: string;
+  mint: string;
+  side: "long" | "short";
+  leverage: number;
+  entryPrice: number; // SOL USD price (expo -8)
+  maxLossUsd: number;
+  maxWinUsd: number;
+  notionalUsd: number;
+  collateralValueUsd: number;
+  creditUsd: number; // full credit of the backing lock (committed while open)
+  reservedUsd: number; // == maxWinUsd, reserved from the pool at open
+  deadline: number; // epoch seconds (prediction market end)
+  openedAt: number; // epoch seconds
+}
+
+/** Parse a Position account (8 disc + 4×pubkey + u8 + u16 + i64 + i32 + 6×u64 + i64 + i64 + u8 = 216B). */
+export function parsePositionAccount(data: Buffer, pda: string): OnChainPosition {
+  return {
+    pda,
+    lockRecord: new PublicKey(data.subarray(40, 72)).toBase58(),
+    market: new PublicKey(data.subarray(72, 104)).toBase58(),
+    mint: new PublicKey(data.subarray(104, 136)).toBase58(),
+    side: data[136] === 1 ? "short" : "long",
+    leverage: data.readUInt16LE(137),
+    entryPrice: Number(data.readBigInt64LE(139)) / 1e8,
+    maxLossUsd: Number(data.readBigUInt64LE(151)) / 1e6,
+    maxWinUsd: Number(data.readBigUInt64LE(159)) / 1e6,
+    notionalUsd: Number(data.readBigUInt64LE(167)) / 1e6,
+    collateralValueUsd: Number(data.readBigUInt64LE(175)) / 1e6,
+    creditUsd: Number(data.readBigUInt64LE(183)) / 1e6,
+    reservedUsd: Number(data.readBigUInt64LE(191)) / 1e6,
+    deadline: Number(data.readBigInt64LE(199)),
+    openedAt: Number(data.readBigInt64LE(207)),
+  };
+}
+
+export interface PoolState {
+  balanceUsd: number; // mUSDC in the pool token account
+  reservedUsd: number; // sum of open positions' max wins
+  availableUsd: number; // balance - reserved (what a new open can draw on)
+  admin: string;
+}
+
+/** Parse a Pool account (8 disc + 2×pubkey + u64 + u8 = 81B). */
+export function parsePoolAccount(data: Buffer): { admin: string; mint: string; reservedUsd: number } {
+  return {
+    admin: new PublicKey(data.subarray(8, 40)).toBase58(),
+    mint: new PublicKey(data.subarray(40, 72)).toBase58(),
+    reservedUsd: Number(data.readBigUInt64LE(72)) / 1e6,
+  };
+}
+
+/** Pool state (account + token balance), one batched read. Throws on RPC failure. */
+export async function fetchPoolState(conn: Connection): Promise<PoolState> {
+  const pool = poolPda();
+  const [info, bal] = await Promise.all([
+    conn.getAccountInfo(pool),
+    conn.getTokenAccountBalance(getAssociatedTokenAddressSync(USDC_MINT_PK, pool, true)),
+  ]);
+  if (!info || info.data.length < 81) throw new Error("Pool not initialized on-chain");
+  const p = parsePoolAccount(info.data as Buffer);
+  const balanceUsd = Number(bal.value.amount) / 1e6;
+  return { balanceUsd, reservedUsd: p.reservedUsd, availableUsd: Math.max(0, balanceUsd - p.reservedUsd), admin: p.admin };
+}
+
+/**
+ * All open on-chain positions for the owner's locks (one batched
+ * getMultipleAccountsInfo over the position PDAs). Throws on RPC failure
+ * so callers keep last-known values — never render a failed read as "no
+ * positions". Locks with no position account are skipped.
+ */
+export async function fetchOnChainPositions(
+  conn: Connection,
+  owner: PublicKey,
+  locks: { market: string; yesMint: string; noMint: string }[],
+): Promise<OnChainPosition[]> {
+  const pdas: PublicKey[] = [];
+  for (const l of locks) {
+    const marketPk = new PublicKey(l.market);
+    pdas.push(positionPda(lockRecordPda(owner, marketPk, new PublicKey(l.yesMint))));
+    pdas.push(positionPda(lockRecordPda(owner, marketPk, new PublicKey(l.noMint))));
+  }
+  if (pdas.length === 0) return [];
+  const infos = await conn.getMultipleAccountsInfo(pdas);
+  const out: OnChainPosition[] = [];
+  for (let i = 0; i < pdas.length; i++) {
+    const info = infos[i];
+    if (!info || info.data.length < 216) continue;
+    out.push(parsePositionAccount(info.data as Buffer, pdas[i].toBase58()));
+  }
+  return out;
+}
+
+/** Read the sponsored Pyth SOL/USD push account (display only; the program reads it on-chain). */
+export async function readPythPrice(conn: Connection): Promise<{ price: number; publishAgeSecs: number }> {
+  const info = await conn.getAccountInfo(PYTH_PUSH_PK);
+  if (!info) throw new Error("Pyth push account missing");
+  const d = info.data as Buffer;
+  const price = Number(d.readBigInt64LE(73)) / 1e8;
+  const publishTime = Number(d.readBigInt64LE(93));
+  return { price, publishAgeSecs: Math.floor(Date.now() / 1000) - publishTime };
+}
+
+/**
+ * Open an on-chain perp position against one lock.
+ * maxLossMicro <= that lock's credit (program-enforced), maxWinMicro <=
+ * $5 and <= pool available (program-enforced). The program reads the
+ * entry SOL price from the Pyth push account and the collateral value
+ * from the pm-AMM market account on-chain — the app supplies no price.
+ * Resolves only after on-chain confirmation.
+ */
+export async function openPosition(
+  conn: Connection,
+  kp: Keypair,
+  lock: LockRecord,
+  side: "long" | "short",
+  leverage: number,
+  maxLossUsd: number,
+  maxWinUsd: number,
+): Promise<string> {
+  if (leverage < 1 || leverage > 20) throw new Error("Leverage must be 1–20x");
+  if (maxWinUsd > MAX_WIN_USD) throw new Error(`Max win is capped at $${MAX_WIN_USD} per position`);
+  const owner = kp.publicKey;
+  const marketPk = new PublicKey(lock.market);
+  // Backing leg: the leg that actually holds tokens.
+  const mint = lock.yesRaw !== "0" ? new PublicKey(lock.yesMint) : new PublicKey(lock.noMint);
+  const tx = new Transaction();
+  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }));
+  tx.add(
+    openPositionIx(
+      owner,
+      marketPk,
+      mint,
+      side === "short" ? 1 : 0,
+      leverage,
+      Math.floor(maxLossUsd * 1e6),
+      Math.floor(maxWinUsd * 1e6),
+    ),
+  );
+  tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
+  tx.feePayer = owner;
+  tx.sign(kp);
+  try {
+    const sig = await conn.sendRawTransaction(tx.serialize());
+    await pollConfirm(conn, sig, "open_position");
+    return sig;
+  } catch (e) {
+    throw new Error(friendlyProgramError(e));
+  }
+}
+
+/**
+ * Close (or settle) an on-chain position. Anyone may call it — the owner
+ * calls it here; after the deadline any third party can settle the same
+ * way. Payout (win) lands in the owner's USDC ATA; a loss sends locked
+ * tokens to the pool. Resolves only after on-chain confirmation.
+ */
+export async function closePosition(
+  conn: Connection,
+  kp: Keypair,
+  market: string,
+  mint: string,
+): Promise<string> {
+  const owner = kp.publicKey;
+  const tx = new Transaction();
+  tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }));
+  tx.add(closePositionIx(owner, owner, new PublicKey(market), new PublicKey(mint)));
+  tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
+  tx.feePayer = owner;
+  tx.sign(kp);
+  try {
+    const sig = await conn.sendRawTransaction(tx.serialize());
+    await pollConfirm(conn, sig, "close_position");
+    return sig;
+  } catch (e) {
+    throw new Error(friendlyProgramError(e));
+  }
+}
+
+/** Owner's USDC balance (ui) — used to measure a close payout. */
+export async function readUsdcBalance(conn: Connection, owner: PublicKey): Promise<number> {
+  const b = await rawBalance(conn, owner, USDC_MINT_PK);
+  return b.ui;
 }
 
 /**
@@ -334,48 +613,32 @@ export async function lockCollateral(
   };
 }
 
-/**
- * Set/clear the on-chain credit_in_use flag for every locked leg.
- * Called when the first preview position opens / the last one closes.
- * While set, the program refuses release (CreditInUse).
- */
-export async function setCreditInUse(
-  conn: Connection,
-  kp: Keypair,
-  locks: LockRecord[],
-  inUse: boolean,
-  creditUsd: number,
-): Promise<string | null> {
-  const owner = kp.publicKey;
-  const tx = new Transaction();
-  for (const l of locks) {
-    const marketPk = new PublicKey(l.market);
-    if (l.yesRaw !== "0") tx.add(setCreditIx(owner, marketPk, new PublicKey(l.yesMint), inUse, creditUsd * 1e6));
-    if (l.noRaw !== "0") tx.add(setCreditIx(owner, marketPk, new PublicKey(l.noMint), inUse, creditUsd * 1e6));
-  }
-  if (tx.instructions.length === 0) return null;
-  tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
-  tx.feePayer = owner;
-  tx.sign(kp);
-  const sig = await conn.sendRawTransaction(tx.serialize());
-  await pollConfirm(conn, sig, "set_credit_in_use");
-  return sig;
-}
-
 function friendlyProgramError(e: unknown): string {
   const msg = String((e as Error)?.message ?? e);
   if (msg.includes("6000") || msg.includes("0x1770") || msg.includes("CreditInUse"))
-    return "Program refused release: credit is in use (close all perp positions first)";
+    return "Program refused: a position is open on this lock (close or settle it first)";
   if (msg.includes("6001") || msg.includes("0x1771") || msg.includes("InsufficientLocked"))
     return "Program refused release: amount exceeds locked collateral";
-  if (msg.includes("6002") || msg.includes("Unauthorized")) return "Program refused release: not the lock owner";
-  if (msg.includes("6003") || msg.includes("MintMismatch")) return "Program refused release: market/mint mismatch";
+  if (msg.includes("6002") || msg.includes("Unauthorized")) return "Program refused: not the lock owner";
+  if (msg.includes("6003") || msg.includes("MintMismatch")) return "Program refused: market/mint mismatch";
+  if (msg.includes("6006") || msg.includes("PositionOpen")) return "Program refused: a position is already open on this lock";
+  if (msg.includes("6007") || msg.includes("PoolInsufficient"))
+    return "Program refused: house pool cannot cover this position's max win — try a smaller max win";
+  if (msg.includes("6008") || msg.includes("MaxWinTooLarge")) return "Program refused: max win is capped at $5 per position";
+  if (msg.includes("6009") || msg.includes("MaxLossExceedsCredit")) return "Program refused: max loss exceeds the lock's credit";
+  if (msg.includes("6013") || msg.includes("MarketResolved")) return "Program refused: this prediction market is resolved";
+  if (msg.includes("6014") || msg.includes("MarketExpired")) return "Program refused: this prediction market has ended";
+  if (msg.includes("6016") || msg.includes("PythPriceStale")) return "Program refused: Pyth SOL price is stale — retry in a minute";
+  if (msg.includes("6015") || msg.includes("6017") || msg.includes("PythPriceInvalid") || msg.includes("InvalidPythAccount"))
+    return "Program refused: Pyth price feed check failed — retry in a minute";
+  if (msg.includes("6019") || msg.includes("InsufficientPoolBalance")) return "Program refused: house pool balance is too low";
   return msg.replace(/^Error:\s*/, "").slice(0, 160);
 }
 
 /**
  * Release a lock via the program (exact on-chain locked amounts, per leg).
- * The program refuses while credit is in use — that error surfaces here.
+ * The program refuses while a position is open on the lock — that error
+ * surfaces here.
  */
 export async function releaseLock(conn: Connection, kp: Keypair, lock: LockRecord): Promise<string> {
   const owner = kp.publicKey;
