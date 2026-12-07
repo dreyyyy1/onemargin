@@ -1,1 +1,78 @@
-IyBPbmVNYXJnaW4g4oCUIGRlbW8gdmlkZW8gc2NyaXB0ICh2NDogMTQxLjcgc2Vjb25kcywgcmVjb3JkZWQgMjAyNi0xMi0wNikKClJlY29yZCBvbmx5IGFnYWluc3QgYSAqKmZyZXNoIDFoIGRlbW8gbWFya2V0KiogKHJlLXNlZWQgcmlnaHQgYmVmb3JlIHJlY29yZGluZzsgMWggbWFya2V0cyBleHBpcmUgZmFzdCkuCkxhdGVzdCBzZWVkZWQgZGVtbzogIldpbGwgU09MIGJlIGFib3ZlICQ2MiBpbiAxIGhvdXI/IiBQREEgYDRNVHZWZ3dlWUw3SE54Y0NQWHJWR3Q2ZTJicENIdzZmUEhleHFRcFo0cXdNYCwgZW5kcyAyMDI2LTEyLTA2VDIxOjAxOjE4WiAoMjI6MDEgV0FUKSDigJQgaWYgZXhwaXJlZCwgcmUtc2VlZCAoc2VlIFJFQURNRSAvIGdvYWwgd29ya3NwYWNlIGBoaWRkZW5fZmlsZXMvc2VlZC1kZW1vLmNqc2ApIGFuZCB1cGRhdGUgYHNyYy9saWIvY29uZmlnLnRzYCBiZWZvcmUgcmVjb3JkaW5nLgpMb2NrIHByb2dyYW06IGBEeDlDTXhpbXQ0Q0NaUDN5NnQyeHV0YmNZZVgzc051ZlFoV1p2eHdzR0pnMWAgKEFuY2hvciwgZGV2bmV0KSDigJQgdjQgc2hvd3MgdGhlIHByb2dyYW0gbG9jayBmbG93IChzaG90IDQgYmVsb3cpLiB2NCByZWNvcmRpbmcgdHhzIChkZXZuZXQpOiBidXkgYDJ0TlA0UWFOeWUzdzlzRlRjRnBiQVJ2UDlESlFOTmJ6bzhQUVk0cm1wdVkxZ3lod3RxVEJYZFl4Q0JMeGZrSGYzWGQzTldUckdvQlpTdWhZU1JnRlVFNk5gLCBsb2NrIGAyaWpLWXhtTHBxSnEzaXV5d01xaWt3UXBHUG5jemR1bUgyMzc3NWNLR0c5UFNxMjk2YmV0ZTc4NjdUcDROZHF0UGs4R1ZMeldvemQ0RVRRaGFLeDFFVEpkYCwgcmVsZWFzZSBgOXg3Q0VwUmFSZHgyaHVZNEh2OUVvaWc2Vm5jUGsxOXBmNVh1OFZvM1d5YUNTakQ1ZUpMRTFxNUhrdzJXTm5QRWpRQlVpVnV0VkpiVXJLWHJzN2RmUzg0YC4KVHJhY3Rpb24gbWFya2V0IChydW5zIHRvIGRlYWRsaW5lKTogIldpbGwgU09MIGJlIGFib3ZlICQ1NCBvbiBEZWMgOD8iIFBEQSBgNzhVRmlyTkhHNHlRaG9ReDlqZ2VFTUFOMkxyTmV0OEpXenFtcTNpZlIyZXBgLCBlbmRzIDIwMjYtMTItMDhUMjE6MDA6MDlaLgpQcml6ZSBtYXJrZXQ6ICJXaWxsIE9uZU1hcmdpbiB3aW4gYSBwcml6ZSBpbiB0aGlzIGhhY2thdGhvbj8iIFBEQSBgQ2FiZmd3ekt2c1VBalp3dTNYZHhLVmRvejdwS2tvdjg4U1lFRUp2NjhuRXJgLCBlbmRzIDIwMjYtMTItMTVUMjE6MDA6MDBaLgpSZXBvOiBodHRwczovL2dpdGh1Yi5jb20vZHJleXl5eTEvb25lbWFyZ2luIMK3IExpdmUgZGVtbzogaHR0cHM6Ly9vbmVtYXJnaW4udmVyY2VsLmFwcCAoVmVyY2VsLCBwcmltYXJ5KSDCtyBCYWNrdXA6IGh0dHBzOi8vZHJleXl5eTEuZ2l0aHViLmlvL29uZW1hcmdpbi8KCiMjIFNob3QgbGlzdCAvIHZvaWNlb3ZlcgoKMS4gKiooMDowMCkgUHJvYmxlbSDigJQgYXBwIGhvbWUgb24gc2NyZWVuKioKICAgIllvdXIgVVNEQyBpbiBhIHByZWRpY3Rpb24gcG9zaXRpb24gY2FuJ3QgbWFyZ2luIGEgcGVycC4gT25lTWFyZ2luIGZpeGVzIHRoYXQuIgogICBTaG93OiBPbmVNYXJnaW4gaGVhZGVyLCBNYXJrZXRzIHNlY3Rpb24gd2l0aCBwaW5uZWQgdHJhY3Rpb24gbWFya2V0LgoKMi4gKiooMDoxNSkgQnVybmVyIHdhbGxldCDigJQgbm8gaW5zdGFsbCoqCiAgICJObyB3YWxsZXQgaW5zdGFsbC4gQSBidXJuZXIgd2FsbGV0IGlzIGNyZWF0ZWQgYW5kIGZ1bmRlZCBhdXRvbWF0aWNhbGx5IHdpdGggZGV2bmV0IG1VU0RDIOKAlCBvbmUgdGFwIGZvciBqdWRnZXMuIgogICBTaG93OiBidXJuZXIgc3RhdHVzIHJlYWR5LCBtVVNEQyBiYWxhbmNlLiAoRGV2bmV0IG9ubHksICQwLikKCjMuICoqKDA6MzApIEJ1eSBZRVMg4oCUIHBtLUFNTSB0cmFkZSoqCiAgICJCdXkgZml2ZSBkb2xsYXJzIG9mIFlFUyBvbiB0aGUgc2VlZGVkIG1hcmtldC4gVGhlIFlFUyBwcmljZSBtb3ZlcyBvbiB0aGUgcG0tQU1NIGN1cnZlLiIKICAgU2hvdzogQnV5ICQ1IFlFUyBvbiBkZW1vIG1hcmtldCwgWUVTIHByaWNlIGJlZm9yZS9hZnRlciwgWUVTIGJhbGFuY2UgYXBwZWFycy4KCjQuICoqKDA6NTApIFZhdWx0IGxvY2sg4oCUIG1hcmdpbiBjcmVkaXQgYXBwZWFycyoqCiAgICJMb2NraW5nIGNhbGxzIHRoZSBPbmVNYXJnaW4gbG9jayBwcm9ncmFtOiB0aG9zZSBZRVMgdG9rZW5zIG1vdmUgaW50byB5b3VyIHBlci11c2VyIFBEQSB2YXVsdCBvbi1jaGFpbiDigJQgdGhleSBjYW5ub3QgYmUgc29sZCB3aGlsZSBsb2NrZWQsIGFuZCBubyBzZXJ2ZXIga2V5IGNhbiBtb3ZlIHRoZW0uIFRoZSB2YXVsdCB2YWx1ZXMgdGhlbSBhdCB0aGUgbGl2ZSBBTU0gcHJpY2UsIG1pbnVzIGEgZml4ZWQgdGhpcnR5IHBlcmNlbnQgaGFpcmN1dCwgYW5kIG1hcmdpbiBjcmVkaXQgYXBwZWFycyBvbmx5IGFmdGVyIHRoZSBsb2NrIGNvbmZpcm1zIOKAlCB3aXRob3V0IHNlbGxpbmcgdGhlIHByZWRpY3Rpb24gcG9zaXRpb24uIgogICBTaG93OiB0YXAgKipMb2NrIGNvbGxhdGVyYWwqKiDihpIgbG9jayB0eCBTb2xzY2FuIGxpbmsgKHByb2dyYW0gYER4OUNNeGltdOKApmApIOKGkiBTZWxsIGJ1dHRvbnMgZGlzYWJsZSDihpIgVmF1bHQgc2VjdGlvbiB2YWx1YXRpb24gKGxvY2tlZCB0b2tlbnMgw5cgcHJpY2Ug4oaSIGdyb3NzIOKGkiBjcmVkaXQpLiBSZWZlcmVuY2UgdmVyaWZpZWQgcHJvb2YgbWF0aDogJDUwIOKGkiAxMTguMjEgWUVTIGF0IDIwJSDihpIgJDE2LjU1IGNyZWRpdDsgdXNlIHRoZSBhY3R1YWwgZGVtbyBhbW91bnQgdHJhZGVkIG9uIHNjcmVlbi4KICAgV2l0aGRyYXcgKGlmIHNob3duKTogb3BlbmluZyBhIHByZXZpZXcgcG9zaXRpb24gZmxhZ3MgY3JlZGl0IGFzIGluIHVzZSBvbi1jaGFpbiwgc28gdGhlICoqcHJvZ3JhbSBpdHNlbGYgcmVmdXNlcyByZWxlYXNlKiogdW50aWwgYWxsIHBvc2l0aW9ucyBjbG9zZTsgcmVsZWFzZSBjYXJyaWVzIHRoZSBleGFjdCBtaW50ICsgYW1vdW50IGZyb20gdGhlIG9uLWNoYWluIExvY2tSZWNvcmQuIEhvbmVzdCBzY29wZTogdGhlIGNyZWRpdC1pbi11c2UgZmxhZyBpcyBzZXQgYnkgdGhlIGFwcCBiZWNhdXNlIHByZXZpZXcgcG9zaXRpb25zIGFyZSBvZmYtY2hhaW4g4oCUIHRoZSBwcm9ncmFtIGd1YXJhbnRlZXMgbm8gcmVsZWFzZSB3aGlsZSB0aGUgZmxhZyBpcyBzZXQsIGJ1dCBjYW5ub3Qgb2JzZXJ2ZSBvZmYtY2hhaW4gcG9zaXRpb25zIGRpcmVjdGx5IChSRUFETUUgaG9uZXN0IGxpbWl0cykuCgo1LiAqKigxOjEwKSBQZXJwIHByZXZpZXcg4oCUIGhvbmVzdCBsaW1pdCBzYWlkIG91dCBsb3VkKioKICAgIk9wZW4gYSBQaG9lbml4IHBlcnAgcHJldmlldyBhZ2FpbnN0IHRoYXQgY3JlZGl0IGF0IHRoZSBsaXZlIFBob2VuaXggU09MIG1hcmsuIEhvbmVzdCBsaW1pdDogdGhlIHBlcnAgaXMgYSBwcmV2aWV3IOKAlCBhbiB1bnNpZ25lZCBwcmV2aWV3LCBzaW5jZSBQaG9lbml4IG1haW5uZXQgbmVlZHMgYW4gaW50ZWdyYXRpb24gdG8gYWNjZXB0IHZhdWx0IGNyZWRpdC4gQW5kIHlvdSBjYW4gdW5sb2NrIHlvdXIgb3duIHRva2VucywgYmVjYXVzZSB0aGUgcG9zaXRpb24gaXMgbm90IG9uIFBob2VuaXggeWV0LiIKICAgU2hvdzogUGVycCBzZWN0aW9uLCAxMHggbm90aW9uYWwgKyBsaXF1aWRhdGlvbiBlc3RpbWF0ZXMsIFBob2VuaXggbWFyayB2YWx1ZS4gVGhlbiBDcmVkaXQgdmF1bHQgdGFiOiBXaXRoZHJhdyBibG9ja2VkIHdoaWxlIHRoZSBwcmV2aWV3IGlzIG9wZW4gKGNyZWRpdCBmbGFnZ2VkIGluIHVzZSBvbi1jaGFpbiksIGNsb3NlIHRoZSBwcmV2aWV3LCBXaXRoZHJhdyAocHJvZ3JhbSByZWxlYXNlKSBzdWNjZWVkcy4KCjYuICoqKDE6MzApIEhlYWx0aCDigJQga2VlcGVyIGNyYXNoIHNpbSoqCiAgICJPbmUgY29tYmluZWQgaGVhbHRoIGZhY3RvciBhY3Jvc3MgYWxsIG9wZW4gcG9zaXRpb25zLiBTaW11bGF0ZSBtaW51cyB0ZW4gcGVyY2VudCBTT0w6IHRoZSBrZWVwZXIgc2VsbHMgcHJlZGljdGlvbiBjb2xsYXRlcmFsIGZpcnN0LCB0aGVuIGNsb3NlcyBwb3NpdGlvbnMgd29yc3QtZmlyc3QuIgogICBTaG93OiBIZWFsdGggc2VjdGlvbiDiiJIxMCUgc2ltdWxhdGlvbiwga2VlcGVyIGFjdGlvbiB0ZXh0LgoKNy4gKiooMTo0NSkgQ2xvc2UqKgogICAiUHJlZGljdGlvbiBwb3NpdGlvbnMgYXMgcGVycCBtYXJnaW4g4oCUIGxpdmUgb24gZGV2bmV0LCB0cnkgaXQuIgogICBTaG93OiBkZW1vIFVSTCArIHJlcG8gbGluayBvbiBzY3JlZW4uIEVuZCBjYXJkIHdpdGggYm90aCBsaW5rcy4KCjguICoqTWFpbm5ldC1zd2l0Y2ggb3V0cm8gKHYzLCB+NzPigJMxMDguNnMsIGJlZm9yZSB0aGUgZW5kIGNhcmQpKioKICAgIlN3aXRjaGluZyB0byBtYWlubmV0OiB0aGUgdmF1bHQgYmVjb21lcyBhbiBhdWRpdGVkIG9uLWNoYWluIHByb2dyYW0gd2l0aCBtdWx0aXNpZyBjdXN0b2R5LiBBIHBlcm1pc3Npb25sZXNzIGtlZXBlciBuZXR3b3JrIHJlcGxhY2VzIHRoZSBzaW11bGF0aW9uLiBDb2xsYXRlcmFsIHByaWNpbmcgbW92ZXMgdG8gVFdBUCwgd2l0aCBkZXB0aC1hd2FyZSBoYWlyY3V0cyBhbmQgcGVyLW1hcmtldCBjYXBzLiBSZXNvbHV0aW9uIGdvZXMgb3JhY2xlLWJhc2VkLCBmdW5kaW5nIGVudGVycyB0aGUgaGVhbHRoIGZhY3RvciwgYW5kIHJlYWwgd2FsbGV0cyByZXBsYWNlIGJ1cm5lcnMuIFRoZSBleHBpcnkgaGFpcmN1dCBhbmQgY29tYmluZWQgaGVhbHRoIGZhY3RvciBzdGF5IGV4YWN0bHkgYXMgeW91IHNhdyB0aGVtLiBPbmVNYXJnaW4g4oCUIHByZWRpY3Rpb24gcG9zaXRpb25zIGFzIHBlcnAgbWFyZ2luLiIKICAgU2FtZSB2b2ljZS9zcGVlZCBhcyB2MiwgYnVybmVkIGNhcHRpb25zLCBubyBvdGhlciBwcm9qZWN0cyBuYW1lZC4gRnVsbCBsaW1pdGF0aW9u4oaSZml4IHRhYmxlOiBSRUFETUUgIk1haW5uZXQgcm9hZG1hcCDigJQgbGltaXRhdGlvbnMgYW5kIGZpeGVzIi4KCiMjIFJlY29yZGluZyBjaGVja2xpc3QKLSBbeF0gRnJlc2ggMWggZGVtbyBtYXJrZXQgc2VlZGVkIDwzMCBtaW4gYmVmb3JlIHJlY29yZGluZzsgY29uZmlnIFBEQSBtYXRjaGVzICgiV2lsbCBTT0wgYmUgYWJvdmUgJDU2IGluIDEgaG91cj8iIFBEQSBgQXQ0SHg0c2tQOUpIc0hZRUt2VXk5N1p4aEZDSllwRW5Ea1dTNENvTkEzeWRgLCBzZWVkZWQgMjAyNi0xMi0wNSwgZW5kcyAyMDI2LTEyLTA1VDIwOjMyOjQ0WikKLSBbeF0gQXBwIGJ1aWxkIHBhc3NlczsgUGhvZW5peCBtYXJrIHJlbmRlcnMgKG5vdCBlcnJvciBzdGF0ZSkKLSBbeF0gQnVybmVyIGZ1bmRlZDsgJDUgWUVTIGJ1eSB3b3JrcyBlbmQtdG8tZW5kIG9uY2UgYmVmb3JlIHJlY29yZGluZyAocmVjb3JkaW5nIHRyYWRlIHR4IGAyS0RDWm40WXVrdW56TXZvTmU5TGRhNFV6cmlSOEVzWlFEeURCS3ZGUWVYVG9zU1o0ak5IaGNRU2RuNWdMcHE3VDEzcUM5ckhXY0R3enlnaHE5VVViRjZCYCkKLSBbeF0gU2F5IHRoZSB1bnNpZ25lZC1wcmV2aWV3IGxpbWl0IGluIHNob3QgNSAoZG8gbm90IHNraXApIOKAlCBpbiBuYXJyYXRpb24gKyBidXJuZWQgY2FwdGlvbnMKLSBbeF0gTm8gbWFpbm5ldCBrZXlzL2Z1bmRzIGFueXdoZXJlIG9uIHNjcmVlbjsgZGV2bmV0IG9ubHkKLSBbeF0gRXhwb3J0IDcyMHArICh2NDogMTQxLjdzLCAxMjgww5c3MjAsIG5hcnJhdGVkICsgY2FwdGlvbmVkIHdpdGggbWFpbm5ldCBvdXRybywgZ29hbCBgZmlsZXMvb25lbWFyZ2luLWRlbW8ubXA0YDsgdjMgMTIwLjZzIGJhY2tlZCB1cCBhcyBgaGlkZGVuX2ZpbGVzL29uZW1hcmdpbi1kZW1vLXYzLm1wNGAsIHYyIDg1cyBhcyBgaGlkZGVuX2ZpbGVzL29uZW1hcmdpbi1kZW1vLXYyLm1wNGApOyBbIF0gdXBsb2FkOyBhZGQgdmlkZW8gbGluayB0byBoYWNrYXRob24gc3VibWlzc2lvbiBiZWZvcmUgVHVlIDIwMjYtMTItMDggMjI6MDAgV0FUCg==
+# OneMargin — demo video script (v5: 160.3 seconds, spliced 2026-12-07 from approved v4)
+
+**v5 = v4 + one new segment spliced in after shot 4 (credit):** an 18.6s haircut-definition segment (00:54–01:13) over a held Credit vault frame — "A haircut is a safety discount: fifty dollars of collateral becomes thirty-five dollars of credit, seventy percent of its value. The fifteen dollars is the house's buffer if the prediction price falls. Near expiry the haircut grows to ninety percent, so credit shrinks before the position can gap to zero." Same voice/speed (100) as v4, captions burned, all later segments shifted +18.6s. **v5 needs the user's exact-video approval before upload.** v4 backed up at `hidden_files/onemargin-demo-v4.mp4`; v5 assets in `~/recorder-work/out/v5/` (captions-v5.srt, n-haircut.mp3/wav, still-vault.jpg).
+
+Record only against a **fresh 1h demo market** (re-seed right before recording; 1h markets expire fast).
+Latest seeded demo: "Will SOL be above $62 in 1 hour?" PDA `4MTvVgweYL7HNxcCPXrVGt6e2bpCHw6fPHexqQpZ4qwM`, ends 2026-12-06T21:01:18Z (22:01 WAT) — if expired, re-seed (see README / goal workspace `hidden_files/seed-demo.cjs`) and update `src/lib/config.ts` before recording.
+Lock program: `Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1` (Anchor, devnet) — v4 shows the program lock flow (shot 4 below). v4 recording txs (devnet): buy `2tNP4QaNye3w9sFTcFpbARvP9DJQNNbzo8PQY4rmpuY1gyhwtqTBXdYxCBLxfkHf3Xd3NWTrGoBZSuhYSRgFUE6N`, lock `2ijKYxmLpqJq3iuywMqikwQpGPnczdumH23775cKGG9PSq296bete7867Tp4NdqtPk8GVLzWozd4ETQhaKx1ETJd`, release `9x7CEpRaRdx2huY4Hv9Eoig6VncPk19pf5Xu8Vo3WyaCSjD5eJLE1q5Hkw2WNnPEjQBUiVutVJbUrKXrs7dfS84`.
+
+## v6 note — program v2 flow (re-record, separate step, user uploads)
+
+The v5 video shows the v1 flow (lock → preview positions, with the app setting a
+credit flag). The program has since been upgraded to v2 (deploy tx
+`5A2Cnpvxntr7noBiEwQG7f1FLCNDB96AKNxjb98TD6apzaD3a53eA86cDSTKJ74nKdMUboJ2Q8hwmskbdG6fCnyL`,
+2026-12-07), and the v6 re-record should show the new flow instead:
+
+1. Buy YES/NO, lock into the program vault (same as v5 shot 4).
+2. Open a perp position: the program writes a Position account on-chain,
+   reads the entry SOL price from Pyth, fixes max win ($5) and max loss at
+   open, and reserves the max win from the house pool first. Show the
+   position row (side, leverage, entry, max win, max loss) and the pool
+   balance/reserved line in the Credit vault tab.
+3. Close: a win pays the written amount from the pool, a loss sends locked
+   tokens to the pool. Show the close transaction and the payout (or the
+   tokens moving to the pool).
+4. Withdraw is refused while the position is open, then works after close.
+   Say in one sentence that the perp is a preview, because the position is
+   not on Phoenix yet. Do not name any other project.
+
+v6 is a separate step after the v2 ship is verified live; the user re-uploads
+it themselves. v5 stays the submitted video until v6 is approved.
+Traction market (runs to deadline): "Will SOL be above $54 on Dec 8?" PDA `78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep`, ends 2026-12-08T21:00:09Z.
+Prize market: "Will OneMargin win a prize in this hackathon?" PDA `CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr`, ends 2026-12-15T21:00:00Z.
+Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://onemargin.vercel.app (Vercel, primary) · Backup: https://dreyyyy1.github.io/onemargin/
+
+## Shot list / voiceover
+
+1. **(0:00) Problem — app home on screen**
+   "Your USDC in a prediction position can't margin a perp. OneMargin fixes that."
+   Show: OneMargin header, Markets section with pinned traction market.
+
+2. **(0:15) Burner wallet — no install**
+   "No wallet install. A burner wallet is created and funded automatically with devnet mUSDC — one tap for judges."
+   Show: burner status ready, mUSDC balance. (Devnet only, $0.)
+
+3. **(0:30) Buy YES — pm-AMM trade**
+   "Buy five dollars of YES on the seeded market. The YES price moves on the pm-AMM curve."
+   Show: Buy $5 YES on demo market, YES price before/after, YES balance appears.
+
+4. **(0:50) Vault lock — margin credit appears**
+   "Locking calls the OneMargin lock program: those YES tokens move into your per-user PDA vault on-chain — they cannot be sold while locked, and no server key can move them. The vault values them at the live AMM price, minus a fixed thirty percent haircut, and margin credit appears only after the lock confirms — without selling the prediction position."
+   Show: tap **Lock collateral** → lock tx Solscan link (program `Dx9CMximt…`) → Sell buttons disable → Vault section valuation (locked tokens × price → gross → credit). Reference verified proof math: $50 → 118.21 YES at 20% → $16.55 credit; use the actual demo amount traded on screen.
+   Withdraw (if shown): opening a preview position flags credit as in use on-chain, so the **program itself refuses release** until all positions close; release carries the exact mint + amount from the on-chain LockRecord. Honest scope: the credit-in-use flag is set by the app because preview positions are off-chain — the program guarantees no release while the flag is set, but cannot observe off-chain positions directly (README honest limits).
+
+   **v5 insertion (00:54–01:13, after shot 4, before shot 5):** haircut definition over the held Credit vault frame (see header). All shots below shift +18.6s in v5.
+
+5. **(1:10) Perp preview — honest limit said out loud**
+   "Open a Phoenix perp preview against that credit at the live Phoenix SOL mark. Honest limit: the perp is a preview — an unsigned preview, since Phoenix mainnet needs an integration to accept vault credit. And you can unlock your own tokens, because the position is not on Phoenix yet."
+   Show: Perp section, 10x notional + liquidation estimates, Phoenix mark value. Then Credit vault tab: Withdraw blocked while the preview is open (credit flagged in use on-chain), close the preview, Withdraw (program release) succeeds.
+
+6. **(1:30) Health — keeper crash sim**
+   "One combined health factor across all open positions. Simulate minus ten percent SOL: the keeper sells prediction collateral first, then closes positions worst-first."
+   Show: Health section −10% simulation, keeper action text.
+
+7. **(1:45) Close**
+   "Prediction positions as perp margin — live on devnet, try it."
+   Show: demo URL + repo link on screen. End card with both links.
+
+8. **Mainnet-switch outro (v3, ~73–108.6s, before the end card)**
+   "Switching to mainnet: the vault becomes an audited on-chain program with multisig custody. A permissionless keeper network replaces the simulation. Collateral pricing moves to TWAP, with depth-aware haircuts and per-market caps. Resolution goes oracle-based, funding enters the health factor, and real wallets replace burners. The expiry haircut and combined health factor stay exactly as you saw them. OneMargin — prediction positions as perp margin."
+   Same voice/speed as v2, burned captions, no other projects named. Full limitation→fix table: README "Mainnet roadmap — limitations and fixes".
+
+## Recording checklist
+- [x] Fresh 1h demo market seeded <30 min before recording; config PDA matches ("Will SOL be above $56 in 1 hour?" PDA `At4Hx4skP9JHsHYEKvUy97ZxhFCJYpEnDkWS4CoNA3yd`, seeded 2026-12-05, ends 2026-12-05T20:32:44Z)
+- [x] App build passes; Phoenix mark renders (not error state)
+- [x] Burner funded; $5 YES buy works end-to-end once before recording (recording trade tx `2KDCZn4YukunzMvoNe9Lda4UzriR8EsZQDyDBKvFQeXTosSZ4jNHhcQSdn5gLpq7T13qC9rHWcDwzyghq9UUbF6B`)
+- [x] Say the unsigned-preview limit in shot 5 (do not skip) — in narration + burned captions
+- [x] No mainnet keys/funds anywhere on screen; devnet only
+- [x] Export 720p+ (v4: 141.7s, 1280×720, narrated + captioned with mainnet outro, goal `files/onemargin-demo.mp4`; v3 120.6s backed up as `hidden_files/onemargin-demo-v3.mp4`, v2 85s as `hidden_files/onemargin-demo-v2.mp4`); [ ] upload; add video link to hackathon submission before Tue 2026-12-08 22:00 WAT
