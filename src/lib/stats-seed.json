@@ -1,7 +1,7 @@
 {
  "note": "Seed snapshot of verified on-chain traction (read from devnet via the app own fetchStats; every record is a real pm-AMM swap tx). Served instantly on cold serverless instances so traction never shows blank/0 while the first live refresh runs; the background refresh replaces it with fresh data within seconds under normal RPC conditions. Regenerate when totals move materially: curl the local /api/stats and replace payload.",
  "payload": {
-  "generatedAt": 1796667386751,
+  "generatedAt": 1796668763596,
   "markets": [
    {
     "pda": "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep",
@@ -20,9 +20,9 @@
    {
     "pda": "EPqMfwfRB5RfcaWVGpXNmBtQBiqbMxuuEw8ELQPvCfBU",
     "name": "Will SOL be above $55 on Jan 7?",
-    "trades": 2,
-    "volumeUsdc": 6.980000000000018,
-    "lastTrade": 1796649384
+    "trades": 3,
+    "volumeUsdc": 9.596251000000052,
+    "lastTrade": 1796667478
    },
    {
     "pda": "DUTS8fxSbkALo6pYHuTyfzkkFJvEtg1zRdQGTN9f316K",
@@ -34,12 +34,32 @@
    {
     "pda": "CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr",
     "name": "Will OneMargin win a prize in this hackathon?",
-    "trades": 2,
-    "volumeUsdc": 55,
-    "lastTrade": 1796593913
+    "trades": 3,
+    "volumeUsdc": 58.675790000000006,
+    "lastTrade": 1796667482
    }
   ],
   "recent": [
+   {
+    "signature": "3Rt2wQFtdpgiWzCJ3JYupCWHfkbxoMWw3tL3Ros7Qq4sGb1NnkxfQvytT1nxcgPr1CSe9TfWbotFecR8UX4u1zDg",
+    "market": "CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr",
+    "marketName": "Will OneMargin win a prize in this hackathon?",
+    "trader": "5aaThGyx1qK4gsQSNEp8vynw6bWRPSE3e2vM3iREtXue",
+    "internal": null,
+    "side": "Sell YES",
+    "volumeUsdc": 3.6757900000000063,
+    "time": 1796667482
+   },
+   {
+    "signature": "26r4SnzSMRRN5NRJVQmcBGv18ibvKe7Bq56t9of5k5ePujfNseZG15DCk3BgSPQikKYytBXySoccVUxLbQrgesQs",
+    "market": "EPqMfwfRB5RfcaWVGpXNmBtQBiqbMxuuEw8ELQPvCfBU",
+    "marketName": "Will SOL be above $55 on Jan 7?",
+    "trader": "5aaThGyx1qK4gsQSNEp8vynw6bWRPSE3e2vM3iREtXue",
+    "internal": null,
+    "side": "Sell YES",
+    "volumeUsdc": 2.616251000000034,
+    "time": 1796667478
+   },
    {
     "signature": "67nucdyBSGPeZRrm8KRj2tHBoKCgnVRPCCGo4Y3YYbhf9iUdK9ins1BSFjM3rhDAiLG8yBkfqc36fz3iBhEWZdXx",
     "market": "Acp7LXcq8bPSxfMp8YQ1sdHNGrztcN963Sw2Yvy1cDaa",
@@ -169,37 +189,17 @@
     "side": "Buy YES",
     "volumeUsdc": 100,
     "time": 1796640551
-   },
-   {
-    "signature": "2Yj7rtnJ92EXd84uaA3rFe2Bt9JmgEHuwqgpwMynpw2AJwES8UGBGhvCSWzW8XnDwKCPuYYuEyaX3KZvBEVN9S6R",
-    "market": "EPqMfwfRB5RfcaWVGpXNmBtQBiqbMxuuEw8ELQPvCfBU",
-    "marketName": "Will SOL be above $55 on Jan 7?",
-    "trader": "7fWB8mScBAFEQgEqjAjxVQxj7wiBAw4a98GKtzrFeGLL",
-    "internal": "builder",
-    "side": "Buy YES",
-    "volumeUsdc": 1.9800000000000182,
-    "time": 1796639099
-   },
-   {
-    "signature": "2RRsoQzSE9p6PBmEyC28wLEXfxcGMtksCHjjxoYF2T8enK3XTmo1991wWJaE8osRBPGyvfEJzGBfAyihcPuRQyMA",
-    "market": "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep",
-    "marketName": "Will SOL be above $54 on Dec 8?",
-    "trader": "5Sv94DiCeJSShEAXsodr4nrcmcmcWqEQrxX73CnF2iwW",
-    "internal": null,
-    "side": "Buy YES",
-    "volumeUsdc": 10,
-    "time": 1796638920
    }
   ],
   "method": "Trades = successful pm-AMM swap instructions on the seeded markets. Volume = |trader mUSDC balance delta| per tx (approx.; YES\u2194NO swaps excluded). Internal = builder/sponsor/vault/test wallets.",
   "totals": {
-   "trades": 32,
+   "trades": 34,
    "traders": 17,
    "externalTraders": 8,
    "internalTraders": 9,
-   "volumeUsdc": 368.9100000000001,
+   "volumeUsdc": 375.2020410000001,
    "volumeUnknown": 0,
-   "lastTrade": 1796666733
+   "lastTrade": 1796667482
   }
  }
 }
