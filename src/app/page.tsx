@@ -574,7 +574,7 @@ function PerpSection(p: {
         <button onClick={tryOpen}>Open on-chain position</button>
         <span className="pill badge">{p.positions.length} / {MAX_POSITIONS} open · adds a new position, keeps existing</span>
       </div>
-      <p className="small warn">On-chain position, written terms: the program reads the entry SOL price from Pyth and your collateral value from the pm-AMM market on-chain, fixes your max win (${fmt(Math.min(MAX_WIN_USD, p.poolAvailable))}) and max loss at open, and reserves the max win from the house pool first. A win pays the written amount from the pool; a loss through the loss line pays the written loss in locked tokens to the pool. After the prediction market ends, anyone can settle. This position is in the OneMargin program, because Phoenix has not accepted the credit, so it is not a Phoenix fill.</p>
+      <p className="small warn">On-chain position, written terms: the program reads the entry SOL price from Pyth and your collateral value from the pm-AMM market on-chain, fixes your max win (${fmt(Math.min(MAX_WIN_USD, p.poolAvailable))}) and max loss at open, and reserves the max win from the house pool first. A win pays the written dollar amount from the pool. A loss takes the number of locked tokens that matched that dollar loss at the price saved at open, and never takes more than the max loss. After the prediction market ends, anyone can settle. This position is in the OneMargin program, because Phoenix has not accepted the credit, so it is not a Phoenix fill.</p>
     </section>
   );
 }
