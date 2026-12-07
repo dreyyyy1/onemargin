@@ -76,3 +76,21 @@ Repo: https://github.com/dreyyyy1/onemargin · Live demo: https://onemargin.verc
 - [x] Say the unsigned-preview limit in shot 5 (do not skip) — in narration + burned captions
 - [x] No mainnet keys/funds anywhere on screen; devnet only
 - [x] Export 720p+ (v4: 141.7s, 1280×720, narrated + captioned with mainnet outro, goal `files/onemargin-demo.mp4`; v3 120.6s backed up as `hidden_files/onemargin-demo-v3.mp4`, v2 85s as `hidden_files/onemargin-demo-v2.mp4`); [ ] upload; add video link to hackathon submission before Tue 2026-12-08 22:00 WAT
+
+## v6 — RECORDED 2026-12-07, program v2 flow (175.2s, 1280×720, 7.3MB)
+
+Delivered as goal `files/onemargin-demo.mp4` for the user's exact-video approval. DO NOT upload (user uploads themselves, as with v5). v5 backed up byte-identical at `hidden_files/onemargin-demo-v5.mp4` (md5 847fd7fc8468d79637842ccd153c68fa). Recording assets in `~/recorder-work/out/v6/` (raw webm, captions-v6.srt, build-v6.sh, n5-open/n6-refuse/n7-close.mp3).
+
+Flow (fresh burner `H58TUs2K9mdu8RAnmUizbxM8YyvYr96fWxJvCuYTaebs`, pre-funded 20 mUSDC + 0.03 SOL off-camera from the v4 test burner because the pm-AMM faucet was capped and the builder drip dry until ~19:20 WAT; labeled internal in `src/lib/stats.ts`): buy $5 YES on monthly "Will SOL be above $62 on Jan 7?" (PDA `Acp7LXcq8bPSxfMp8YQ1sdHNGrztcN963Sw2Yvy1cDaa`) → lock in the program vault → OPEN an on-chain position (Long $75.31, 10x, margin $7.53, entry $60.46, max win $5.00, max loss $6.89, credit $6.89) → withdraw REFUSED on-chain → CLOSE at live Pyth price (realized PnL $-0.14, small loss) → withdraw (program release) → health crash sim → end card. Narration says out loud: the two limits (small loss priced off the market, past the loss line locked tokens go to the pool), the builder wallet remains the upgrade authority, and "This position is in the OneMargin program, because Phoenix has not accepted the credit." Haircut segment and mainnet outro carried over from v5/v3.
+
+Recording txs (devnet, all confirmed; buy toast never appeared because the egress proxy timed out, so the flow retried and bought twice, $10 total, 24.8159 YES locked):
+- buy #1 `3BZcbZiiRG96uf5hTqJPQKsGb7cn3X6K3UpbC213avdgsLWG8vfCyLeLMXcsJSwsFA9EsYf6kZya23noajyKVRmp`
+- buy #2 (retry) `67nucdyBSGPeZRrm8KRj2tHBoKCgnVRPCCGo4Y3YYbhf9iUdK9ins1BSFjM3rhDAiLG8yBkfqc36fz3iBhEWZdXx`
+- lock `ivYRR1P91UMc3pEC8fWXpWdjTwyqzcwTLZ6Ac1cCW6FLPe5hZwDhqCZYzQNWThkNbKkgx1V7uwh9Lz1qLy5FG4N`
+- open `2vZY7xQkTPYeRWUusNfz2pdxoC2rPzGW7zbzhnZh3nb6Ww3NBEC2sEmwjkW5xtiXxTTRBYhk5kMTbcDNYzUGeLzT`
+- refused release (FAILED tx, program error "Credit from this lock is in use; close positions before releasing.") `2sohHshG2vdFmtncXEyNL2ZG3ZVeeheJwKfd5cjEBbnQqyib9vdbixtmt7wjZFXNfhTpyJT83CTYbja9tva5xXaW`
+- close `56QD6uu3TWSpNbGs6Aw432ou7WHzBsqnRU1jn53ueBuJ7F5JL3EzkBNKnyNLyrRM3XJpDfgoApYnVkCBXvk8T1sF`
+- release `3wAQP5gGMNukFPnMiwLnMBztsiXgQcB7Rg3biJapiYFVWGgajTWn4Qvs2PXGAqfi1scbRzGm3FRt9vT82GnGTGGm`
+
+Verification: ffprobe 175.18s / 7,663,902 bytes, 1280×720 h264 + aac (mean volume -26.4 dB); frames checked at every beat (hero with corrected Phoenix sentence, markets table, lock "Locked 24.8159 YES — credit active", position row with written terms, refusal overlay with failed-tx Solscan link, close realized $-0.14, health sim, end card); captions grep: Phoenix sentence 1×, upgrade authority 1×, "locked tokens go to the pool" 1×, 0 competitor names.
+- [ ] user exact-video approval; [ ] user uploads v6; add video link to hackathon submission before Tue 2026-12-08 22:00 WAT
