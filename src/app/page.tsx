@@ -155,7 +155,7 @@ function Hero(p: { mark: number | null; credit: number; seeded: number }) {
     <div className="hero">
       <span className="pill badge">Solana Perps × Prediction Markets Hackathon</span>
       <h1>Your prediction position<br /><span className="grad">is your perp margin.</span></h1>
-      <p className="lede">Deposit pm-AMM YES/NO tokens, get margin credit at live AMM price minus haircut, and preview a Phoenix perp — without selling your prediction trade. One combined health factor. Keeper sells prediction collateral first.</p>
+      <p className="lede">Deposit pm-AMM YES/NO tokens, get margin credit at live AMM price minus haircut, and open an on-chain position in the OneMargin program — without selling your prediction trade. One combined health factor. Keeper sells prediction collateral first. This position is in the OneMargin program, because Phoenix has not accepted the credit.</p>
       <div className="row">
         <a href="#markets"><button>Start trading →</button></a>
         <a href="#how"><button className="ghost">How it works</button></a>
@@ -165,7 +165,7 @@ function Hero(p: { mark: number | null; credit: number; seeded: number }) {
         <div className="stat"><div className="k">Phoenix SOL mark (live)</div><div className="v">{p.mark ? `$${fmt(p.mark)}` : "—"}</div><div className="small">via Phoenix REST candles</div></div>
         <div className="stat"><div className="k">Your margin credit</div><div className="v">${fmt(p.credit)}</div><div className="small">from vaulted YES/NO below</div></div>
         <div className="stat"><div className="k">Seeded markets live</div><div className="v">{p.seeded}</div><div className="small">Dec 8 traction + 1h demo</div></div>
-        <div className="stat"><div className="k">Verified proof (devnet)</div><div className="v">$50 → $16.55</div><div className="small">118.21 YES at 20% → credit → 10x preview</div></div>
+        <div className="stat"><div className="k">Verified proof (devnet)</div><div className="v">$50 → $16.55</div><div className="small">118.21 YES at 20% → credit → 10x on-chain position</div></div>
       </div>
     </div>
   );
@@ -369,7 +369,7 @@ function VaultSection(p: {
         {p.lock
           ? <span className="pill" style={{ color: "var(--green)", borderColor: "var(--green)" }}>🔒 Locked on-chain</span>
           : <span className="pill">Not locked</span>}</div>
-      <p className="small">Locking calls the OneMargin lock program: your YES/NO tokens move into your per-user PDA vault on devnet — while locked you hold 0 and <b>cannot sell them</b>. Credit appears only after the lock confirms, computed from the on-chain LockRecord. <b>Locked in program vault (PDA) — no server key</b> can move these tokens; the program refuses release while a perp position is open on the lock. Phoenix box stays a preview until Phoenix accepts vault credit.</p>
+      <p className="small">Locking calls the OneMargin lock program: your YES/NO tokens move into your per-user PDA vault on devnet — while locked you hold 0 and <b>cannot sell them</b>. Credit appears only after the lock confirms, computed from the on-chain LockRecord. <b>Locked in program vault (PDA) — no server key</b> can move these tokens; the program refuses release while a perp position is open on the lock. This position is in the OneMargin program, because Phoenix has not accepted the credit.</p>
       <div className="row" style={{ margin: "10px 0" }}>
         <button className="green" disabled={!canLock} onClick={p.onLock}>{p.busyLock ? p.busyLock : `🔒 Lock collateral (${p.marketName ? "selected market" : "pick a market"})`}</button>
         {p.lock && <button className="ghost" disabled={!!p.busyLock || p.positionsOpen > 0} title={p.positionsOpen > 0 ? "Close all perp positions first — the program refuses release while a position is open" : undefined} onClick={() => p.onWithdraw(p.lock!)}>Withdraw (program release)</button>}
@@ -531,7 +531,7 @@ function PerpSection(p: {
   const [side, setSide] = useState<"long" | "short">("long");
   const [marginMode, setMarginMode] = useState<{ kind: "usd" | "pct"; v: number }>({ kind: "pct", v: 100 });
   const [customMargin, setCustomMargin] = useState("");
-  if (!p.mark) return <section className="card" id="perp"><h2>Perp — Phoenix SOL</h2><p>Loading Phoenix SOL mark… {p.markErr && <span className="bad">{p.markErr}</span>}</p><button className="ghost" onClick={p.reloadMark}>Retry mark</button></section>;
+  if (!p.mark) return <section className="card" id="perp"><h2>Perp — SOL (OneMargin program)</h2><p>Loading SOL mark… {p.markErr && <span className="bad">{p.markErr}</span>}</p><button className="ghost" onClick={p.reloadMark}>Retry mark</button></section>;
   const mark = p.mark;
   const usedMargin = totalMargin(p.positions);
   const available = Math.max(0, p.credit - usedMargin);
@@ -549,7 +549,7 @@ function PerpSection(p: {
   };
   return (
     <section className="card" id="perp">
-      <h2>Perp — Phoenix SOL ${fmt(mark)}</h2>
+      <h2>Perp — SOL (OneMargin program) ${fmt(mark)}</h2>
       <p className="small">Open a new on-chain position here. Everything already open lives in the <a href="#positions">Perp positions tab ↑</a> (${fmt(available)} of ${fmt(p.credit)} credit available). {p.backingLock ? <>Backing lock: <b>{p.backingLock.name}</b> — credit ${fmt(p.backingLock.credit)} · house pool ${fmt(p.poolAvailable)} available · max win ${fmt(Math.min(MAX_WIN_USD, p.poolAvailable))} per position.</> : "No unlocked backing lock yet — lock prediction tokens in the Credit vault first."}</p>
       <div className="row">
         <button className={side === "long" ? "green" : "ghost"} onClick={() => setSide("long")}>Long</button>
@@ -574,7 +574,7 @@ function PerpSection(p: {
         <button onClick={tryOpen}>Open on-chain position</button>
         <span className="pill badge">{p.positions.length} / {MAX_POSITIONS} open · adds a new position, keeps existing</span>
       </div>
-      <p className="small warn">On-chain position, written terms: the program reads the entry SOL price from Pyth and your collateral value from the pm-AMM market on-chain, fixes your max win (${fmt(Math.min(MAX_WIN_USD, p.poolAvailable))}) and max loss at open, and reserves the max win from the house pool first. A win pays the written amount from the pool; a loss through the loss line pays the written loss in locked tokens to the pool. After the prediction market ends, anyone can settle. Phoenix stays a preview until Phoenix accepts vault credit — the perp leg is not a Phoenix fill.</p>
+      <p className="small warn">On-chain position, written terms: the program reads the entry SOL price from Pyth and your collateral value from the pm-AMM market on-chain, fixes your max win (${fmt(Math.min(MAX_WIN_USD, p.poolAvailable))}) and max loss at open, and reserves the max win from the house pool first. A win pays the written amount from the pool; a loss through the loss line pays the written loss in locked tokens to the pool. After the prediction market ends, anyone can settle. This position is in the OneMargin program, because Phoenix has not accepted the credit, so it is not a Phoenix fill.</p>
     </section>
   );
 }
@@ -662,7 +662,7 @@ function ActivitySection(p: { items: Activity[]; clear: () => void }) {
 }
 
 function ShareSection(p: { toast: (t: string) => void }) {
-  const copyText = "Your prediction position can't margin a perp. OneMargin fixes that. $50 → $16.55 credit → 10x preview. Live on Solana devnet, $0 to try:";
+  const copyText = "Your prediction position can't margin a perp. OneMargin fixes that. $50 → $16.55 credit → 10x on-chain position in the OneMargin program. Live on Solana devnet, $0 to try:";
   const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(copyText)}&url=${encodeURIComponent(DEMO_URL)}`;
   const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(DEMO_URL)}&text=${encodeURIComponent(copyText)}`;
   const copy = () => { navigator.clipboard?.writeText(DEMO_URL); p.toast("Demo link copied"); };
@@ -685,7 +685,7 @@ function HowSection() {
       <div className="grid3">
         <div><h3>1 · Buy YES/NO</h3><p className="small">Trade binary outcome tokens on PREDICT pm-AMM (devnet mUSDC, burner wallet). 1 winning token = 1 USDC at settlement.</p></div>
         <div><h3>2 · Lock → credit</h3><p className="small">Outcome tokens are standard SPL tokens. Locking calls the OneMargin lock program, which moves them into your per-user PDA vault — you cannot sell them while locked, and no server key can move them. Credit = locked value (read from the on-chain LockRecord) at live AMM price minus the fixed 30% haircut (plus expiry add-on 0% → +50% as settlement nears, so credit decays before collateral can gap to $0), and appears only after the lock confirms. The program refuses release while a perp position is open on the lock.</p></div>
-        <div><h3>3 · Perp + keeper</h3><p className="small">Open on-chain Phoenix perp positions against that credit under one combined health factor — margin is shared, so each new position draws from the same available credit. Each position fixes its max win (paid from the house pool, capped at $5) and max loss at open, at the Pyth entry price. If health drops, the keeper sells prediction collateral first, then closes positions worst-first.</p></div>
+        <div><h3>3 · Perp + keeper</h3><p className="small">Open on-chain positions in the OneMargin program against that credit under one combined health factor — margin is shared, so each new position draws from the same available credit. This position is in the OneMargin program, because Phoenix has not accepted the credit. Each position fixes its max win (paid from the house pool, capped at $5) and max loss at open, at the Pyth entry price. If health drops, the keeper sells prediction collateral first, then closes positions worst-first.</p></div>
       </div>
       <h3>Honest limits</h3>
       <p className="small">Devnet only, $0 mainnet spend. Perp leg is an on-chain position in the OneMargin lock program (entry from Pyth, written max win/loss, house pool pays wins) — Phoenix mainnet acceptance of vault credit needs a Phoenix integration, so the perp is not a Phoenix fill. The vault lock is real and program-enforced: tokens move into your per-user PDA vault via the OneMargin lock program (<code>{LOCK_PROGRAM_ADDR}</code>) and cannot be sold while locked (haircut fixed at 30% + expiry add-on); the program refuses release while a position is open on the lock — there is no flag the owner can clear. Keeper is a browser simulation. Liquidation prices are estimates. Demo market PDA: <code>{DEMO_MARKET_PDA}</code></p>
