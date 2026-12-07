@@ -119,7 +119,7 @@ export async function fundBurner(connection: Connection, owner: PublicKey): Prom
 }
 
 /**
- * OneMargin mUSDC drip (server route, /api/faucet): 20 mUSDC from the
+ * OneMargin mUSDC drip (server route, /api/faucet): 10 mUSDC from the
  * builder wallet, used ONLY when the pm-AMM faucet fails — it has a global
  * daily cap and answers 429 "The faucet hit its daily cap — try again in
  * 9 h" even for wallets that never claimed. Never throws; a refusal comes
@@ -136,7 +136,7 @@ export async function requestDrip(owner: PublicKey): Promise<FundResult> {
     const body = await res.json().catch(() => ({}));
     if (!res.ok) return { funded: false, reason: body.error ?? `drip ${res.status}` };
     if (body.skipped) return { funded: true, signature: "", usdc: body.usdc ?? 0, sol: 0, source: "drip" };
-    return { funded: true, signature: body.signature, usdc: body.amount ?? 20, sol: 0, source: "drip" };
+    return { funded: true, signature: body.signature, usdc: body.amount ?? 10, sol: 0, source: "drip" };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return { funded: false, reason: `drip unreachable (${msg})` };
@@ -175,7 +175,7 @@ export async function ensureFunded(connection: Connection, owner: PublicKey) {
   let fund: FundResult = await fundBurner(connection, owner);
   if (!fund.funded && before.usdc < LOW.usdc) {
     // pm-AMM faucet has a global daily cap (429 "hit its daily cap") — fall
-    // back to the OneMargin 20 mUSDC drip before giving up.
+    // back to the OneMargin 10 mUSDC drip before giving up.
     fund = await requestDrip(owner);
   }
   let balances = fund.funded ? await getBalances(connection, owner) : before;
