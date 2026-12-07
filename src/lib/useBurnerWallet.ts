@@ -33,6 +33,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
   const [balances, setBalances] = useState<Balances | null>(null);
   const [status, setStatus] = useState<BurnerStatus>("loading");
   const [error, setError] = useState<string | null>(null);
+  const [fundNote, setFundNote] = useState<string | null>(null);
 
   // localStorage only exists in the browser: create/load after mount (SSR-safe).
   useEffect(() => setKeypair(loadOrCreateBurner(storageKey)), [storageKey]);
@@ -72,6 +73,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
         if (cancelled) return;
         const shown = apiBal ?? balances;
         setBalances(shown);
+        setFundNote(fund?.funded && fund.source === "drip" ? "Topped up from the OneMargin drip — the pm-AMM faucet hit its daily cap (20 mUSDC)." : null);
         const empty = shown.sol === 0 || shown.usdc === 0;
         if (fund && !fund.funded && empty) {
           setError(fund.reason);
@@ -114,6 +116,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
       const { balances: next, fund } = await ensureFunded(connection, keypair.publicKey);
       const shown = (await readBalances()) ?? next;
       setBalances(shown);
+      setFundNote(fund?.funded && fund.source === "drip" ? "Topped up from the OneMargin drip — the pm-AMM faucet hit its daily cap (20 mUSDC)." : null);
       const empty = shown.sol === 0 || shown.usdc === 0;
       if (fund && !fund.funded && empty) {
         setError(fund.reason);
@@ -148,6 +151,7 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
     balances,
     status,
     error,
+    fundNote,
     refresh,
     retryFunding,
     /** Base58 secret, e.g. for a "copy my wallet" button. */
