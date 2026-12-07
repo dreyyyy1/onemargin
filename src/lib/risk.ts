@@ -145,7 +145,7 @@ export function runKeeperSim(i: KeeperSimInput): KeeperSimResult {
 /* ------------- Keeper simulation over ALL open positions ------------- */
 
 export interface KeeperSimMultiInput {
-  positions: PreviewPosition[]; // actual open preview positions
+  positions: PreviewPosition[]; // actual open on-chain positions
   grossUsd: number; // prediction collateral market value
   baseHaircut: number; // 0..1
   secondsToExpiry: number;
