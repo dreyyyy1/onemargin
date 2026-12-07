@@ -57,12 +57,13 @@ pub const PYTH_FEED_ID: [u8; 32] = [
 ///   be withdrawn while a position is open.
 /// - `close_position`, callable by ANYONE at a fresh Pyth price, settles
 ///   the position at the WRITTEN amounts: a win pays at most `max_win`
-///   from the pool and unlocks the tokens; a price through the loss line
-///   pays the written loss and sends ALL locked tokens to the pool; a
-///   worse price changes neither number. After the market deadline anyone
-///   can settle. Nobody hands the program their own price: the SOL price
-///   comes from the on-chain Pyth push account, and the collateral price
-///   is computed on-chain from the pm-AMM market account reserves.
+///   from the pool and unlocks the tokens; a loss takes the number of
+///   locked tokens that matched that dollar loss at the price saved at
+///   open, and never takes more than the max loss. A worse price changes
+///   neither number. After the market deadline anyone can settle. Nobody
+///   hands the program their own price: the SOL price comes from the
+///   on-chain Pyth push account, and the collateral price is computed
+///   on-chain from the pm-AMM market account reserves.
 /// - `release` pays out only when no position account exists for the lock
 ///   (and the lock flag is clear). Wiping the browser does nothing; there
 ///   is no flag for the owner to clear.
@@ -107,6 +108,7 @@ pub mod onemargin_lock {
             record.credit_in_use = false;
             record.bump = ctx.bumps.lock_record;
         }
+        require!(!record.credit_in_use, LockError::CreditInUse);
         record.locked_amount = record
             .locked_amount
             .checked_add(amount)
@@ -272,9 +274,10 @@ pub mod onemargin_lock {
     /// Close (or liquidate, or settle past the deadline) a position.
     /// Callable by ANYONE at a fresh Pyth price. Payouts are the WRITTEN
     /// amounts, capped: a win pays at most `max_win_usdc` from the pool
-    /// and unlocks the tokens; a price through the loss line sends ALL
-    /// locked tokens to the pool; a partial loss sends tokens worth the
-    /// loss at the live AMM price. A worse price changes neither number.
+    /// and unlocks the tokens; a loss takes the number of locked tokens
+    /// that matched that dollar loss at the price saved at open, and
+    /// never takes more than the max loss. A worse price changes neither
+    /// number.
     pub fn close_position(ctx: Context<ClosePosition>, market: Pubkey) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let position = &ctx.accounts.position;
@@ -319,28 +322,20 @@ pub mod onemargin_lock {
         let mut tokens_to_pool: u64 = 0;
         if pnl >= 0 {
             payout_usdc = core::cmp::min(pnl, max_win) as u64;
-        } else if past_deadline || -pnl >= max_loss {
-            // Through the loss line (or past the deadline): the written
-            // loss is paid by sending ALL locked tokens to the pool.
-            tokens_to_pool = ctx.accounts.lock_record.locked_amount;
         } else {
-            // Partial loss: tokens worth the loss at the live AMM price.
-            require!(
-                ctx.accounts.market_account.owner == &PM_AMM_PROGRAM,
-                LockError::InvalidMarketAccount
-            );
-            let mkt = parse_market(&ctx.accounts.market_account.data.borrow())?;
-            require!(!mkt.resolved, LockError::MarketResolved);
-            let is_yes = mkt.yes_mint == mint_key;
-            require!(
-                is_yes || mkt.no_mint == mint_key,
-                LockError::MintMismatch
-            );
-            let token_price = amm_price(&mkt, now, is_yes)?;
-            require!(token_price > 0.0, LockError::InvalidPrice);
-            let tokens = ((-pnl) as f64 / token_price) as u64;
-            tokens_to_pool =
-                core::cmp::min(tokens, ctx.accounts.lock_record.locked_amount);
+            // Loss, before or after the deadline: the dollar loss comes
+            // from Pyth and stops at max_loss_usdc. The token count uses
+            // collateral_value_usdc saved at open, so a worse price does
+            // not increase it. The live prediction-market price is not used.
+            let locked = ctx.accounts.lock_record.locked_amount as u128;
+            let collateral = position.collateral_value_usdc as u128;
+            require!(collateral > 0 && locked > 0, LockError::InvalidPrice);
+            let loss_usdc = core::cmp::min(-pnl, max_loss) as u128;
+            let tokens = loss_usdc
+                .checked_mul(locked)
+                .ok_or(LockError::Overflow)?
+                / collateral;
+            tokens_to_pool = core::cmp::min(tokens as u64, ctx.accounts.lock_record.locked_amount);
         }
 
         // Pay the win from the pool (PDA-signed).
