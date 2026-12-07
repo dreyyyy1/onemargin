@@ -53,6 +53,10 @@ export interface StatsResponse {
   stale?: boolean;
   /** True when this is a placeholder served while the first on-chain scan runs in the background. */
   loading?: boolean;
+  /** True when at least one market fell back to previously parsed trades
+   * because its fresh scan failed (RPC throttled). Numbers are the last
+   * verified ones for that market, honestly labeled stale. */
+  partial?: boolean;
   markets: MarketStats[];
   totals: { trades: number; traders: number; externalTraders: number; internalTraders: number; volumeUsdc: number; volumeUnknown: number; lastTrade: number | null };
   recent: TradeRecord[];
@@ -77,6 +81,15 @@ const parsedTradeCache = new Map<string, TradeRecord>();
  * 429-safe rate while cutting a full scan from ~90s to ~15-25s.
  */
 let lastTxStart = 0;
+/**
+ * Round-robin across the RPC endpoints: the public devnet RPCs throttle
+ * per-method per egress IP, and Vercel's egress IPs are shared, so one
+ * endpoint alone 429s under load. Alternating spreads the scan across both.
+ */
+let rrIdx = 0;
+function pickConn(conns: Connection[]): Connection {
+  return conns[rrIdx++ % conns.length];
+}
 async function pacedFetchTx(conn: Connection, sig: string): Promise<VersionedTransactionResponse | null> {
   const wait = lastTxStart + 350 - Date.now();
   if (wait > 0) await sleep(wait);
@@ -189,13 +202,29 @@ async function fetchTx(conn: Connection, sig: string): Promise<VersionedTransact
   throw lastErr;
 }
 
+async function fetchMarketTrades(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean }> {
+  try {
+    return { trades: await fetchMarketTradesInner(conns, m, sigLimit), partial: false };
+  } catch (e) {
+    // A market whose fresh scan failed under throttling falls back to trades
+    // already parsed for it (this attempt or earlier ones — parsed trades are
+    // immutable, so they stay valid). The payload is flagged partial/stale
+    // instead of failing the whole refresh. Only a market with NO verified
+    // trades at all still fails the refresh, so a first scan never publishes
+    // a market as "0 trades" when it simply could not be read.
+    const cached = [...parsedTradeCache.values()].filter((t) => t.market === m.pda);
+    if (cached.length > 0) return { trades: cached, partial: true };
+    throw e;
+  }
+}
+
 /**
  * Deliberately NOT getParsedTransactions: public devnet RPCs throttle that
  * method after ~3 calls ("Too many requests for a specific RPC call" 429,
  * verified 2026-12-06), while getTransaction (json) sustains steady calls.
  */
-async function fetchMarketTrades(conn: Connection, m: MarketRef, sigLimit: number): Promise<TradeRecord[]> {
-  const sigs = await conn.getSignaturesForAddress(new PublicKey(m.pda), { limit: sigLimit });
+async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimit: number): Promise<TradeRecord[]> {
+  const sigs = await pickConn(conns).getSignaturesForAddress(new PublicKey(m.pda), { limit: sigLimit });
   const ok = sigs.filter((s) => !s.err).map((s) => s.signature);
   const trades: TradeRecord[] = [];
   const uncached: string[] = [];
@@ -204,12 +233,13 @@ async function fetchMarketTrades(conn: Connection, m: MarketRef, sigLimit: numbe
     if (cached && cached.market === m.pda) trades.push(cached);
     else uncached.push(sig);
   }
-  // Fetch only unseen signatures, up to 3 in flight, starts paced at ~3/s.
+  // Fetch only unseen signatures, up to 3 in flight, starts paced at ~3/s,
+  // spread across both RPC endpoints.
   let idx = 0;
   const workers = Array.from({ length: 3 }, async () => {
     while (idx < uncached.length) {
       const sig = uncached[idx++];
-      const tx = await pacedFetchTx(conn, sig);
+      const tx = await pacedFetchTx(pickConn(conns), sig);
       const t = tx && parseTrade(tx, m, sig);
       if (t) { trades.push(t); parsedTradeCache.set(sig, t); }
     }
@@ -218,10 +248,13 @@ async function fetchMarketTrades(conn: Connection, m: MarketRef, sigLimit: numbe
   return trades;
 }
 
-export async function fetchStats(conn: Connection, markets: MarketRef[], sigLimit = 200): Promise<StatsResponse> {
+export async function fetchStats(conns: Connection[], markets: MarketRef[], sigLimit = 200): Promise<StatsResponse> {
   // Markets scan in parallel (signature lists are one cheap call each);
-  // the shared pacer keeps total getTransaction starts at ~3/s.
-  const tradeLists = await Promise.all(markets.map((m) => fetchMarketTrades(conn, m, sigLimit)));
+  // the shared pacer keeps total getTransaction starts at ~3/s, spread
+  // across the RPC endpoints.
+  const results = await Promise.all(markets.map((m) => fetchMarketTrades(conns, m, sigLimit)));
+  const tradeLists = results.map((r) => r.trades);
+  const partial = results.some((r) => r.partial);
   const all = tradeLists.flat();
   const perMarket: MarketStats[] = markets.map((m, i) => {
     const trades = tradeLists[i];
@@ -236,6 +269,9 @@ export async function fetchStats(conn: Connection, markets: MarketRef[], sigLimi
   const recent = [...all].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).slice(0, 15);
   return {
     generatedAt: Date.now(), markets: perMarket, recent, method: METHOD,
+    // Partial = at least one market fell back to previously verified trades.
+    // Flagged stale so the UI says so and keeps polling for a full refresh.
+    ...(partial ? { partial: true, stale: true } : {}),
     totals: {
       trades: all.length, traders: traders.size, externalTraders: external.size,
       internalTraders: traders.size - external.size,
