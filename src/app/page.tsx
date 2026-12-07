@@ -662,7 +662,7 @@ function HowSection() {
 }
 
 export default function Page() {
-  const { client, connection, publicKey, keypair, balances, status, error, refresh, retryFunding } = useBurnerWallet({ storageKey: "onemargin" });
+  const { client, connection, publicKey, keypair, balances, status, error, fundNote, refresh, retryFunding } = useBurnerWallet({ storageKey: "onemargin" });
   const { markets, loading, err, retrying: marketsRetrying, load } = useMarkets(client);
   const { mark, err: markErr, reload: reloadMark } = usePhoenixMark();
   const { stats, loading: statsLoading, err: statsErr, source: statsSource, load: loadStats } = useStats(client, connection);
@@ -1024,6 +1024,7 @@ export default function Page() {
           vault={<VaultSection marketName={picked ? decodeName(picked.account) : ""} yes={pos.yes} no={pos.no} yesPrice={yesPrice} lock={pickedLock} locks={locks} vaultYes={vaultBal.yes} vaultNo={vaultBal.no} addOn={addOn} effHaircut={effHaircut} secsLeft={secsLeft} totalCredit={credit} busyLock={busyLock} positionsOpen={positions.length} onLock={onLock} onWithdraw={onWithdraw} toast={(t) => toast(t)} />} />
         <TractionSection stats={stats} loading={statsLoading} err={statsErr} source={statsSource} onRefresh={loadStats} />
         {error && <p className="bad">Wallet: {error} <button className="ghost" onClick={() => refresh()}>Retry wallet</button></p>}
+        {fundNote && !error && <p className="small">💧 {fundNote}</p>}
         {balances && balances.sol < 0.003 && status !== "funding" && (
           <section className="card" style={{ borderColor: "#f59e0b" }}>
             <h3 style={{ marginTop: 0 }}>⚠ Your burner needs devnet SOL for fees</h3>
