@@ -35,9 +35,9 @@ cannot strand existing locks.
 
 | Instruction | Args | Effect |
 |---|---|---|
-| `lock` | `market: Pubkey, amount: u64` | Transfers `amount` of the mint account from the owner's ATA into the PDA vault ATA; adds to `LockRecord.locked_amount`. Creates the record + vault ATA on first use (owner pays rent). Unchanged from v1. |
+| `lock` | `market: Pubkey, amount: u64` | Transfers `amount` of the mint account from the owner's ATA into the PDA vault ATA; adds to `LockRecord.locked_amount`. Creates the record + vault ATA on first use (owner pays rent). Refuses a top-up while a position is open on the lock (`CreditInUse`). |
 | `open_position` | `market: Pubkey, side: u8, leverage: u16, max_loss: u64, max_win: u64` | Writes a `Position` account (side, leverage, entry SOL price, max loss and max win in micro-USDC, all FIXED at open), marks the lock in use, and reserves `max_win` from the house pool. Entry price is read on-chain from the Pyth push account; collateral value is read on-chain from the pm-AMM market account (reserves), so the app supplies no price. |
-| `close_position` | `market: Pubkey` | Anyone may call, at a fresh Pyth price. Win: pays the WRITTEN max-win amount from the pool to the owner, then unlocks. Loss through the loss line: pays the written loss and sends ALL locked tokens to the pool. Partial loss: sends tokens worth the loss at live AMM price. Past the prediction-market deadline, anyone can settle (full loss if the price is past the loss line, otherwise the position's written terms at the fresh price). Closes the Position account (rent refunded). |
+| `close_position` | `market: Pubkey` | Anyone may call, at a fresh Pyth price. Win: pays the WRITTEN max-win amount from the pool to the owner, then unlocks. Loss: takes the number of locked tokens that matched that dollar loss at the price saved at open, and never takes more than the max loss. The dollar loss comes from Pyth and stops at max_loss_usdc. Past the prediction-market deadline, anyone can settle at the position's written terms at the fresh price. Closes the Position account (rent refunded). |
 | `release` | `market: Pubkey, amount: u64` | PDA-signed transfer of exactly `amount` back to the owner. Refuses while a Position account exists for the lock (or while `credit_in_use` is set). Closes the `LockRecord` (rent refunded) at zero. |
 | `init_pool` | — | Creates the `Pool` PDA (seeds `["pool"]`) and its mUSDC token account. Admin = initializer (builder). |
 | `fund_pool` | `amount: u64` | Transfers mUSDC from the caller into the pool token account. Anyone may fund; only the pool balance matters for opens. |
@@ -119,11 +119,11 @@ generous max age.
   wallet). Audit + multisig/timelocked upgrades are mainnet prerequisites.
 - **Pyth pusher freshness** (see above) and a **small house pool** (funded
   from the builder wallet; max win $5 per position).
-- **Full-loss leaves an empty LockRecord.** When a close sends ALL locked
-  tokens to the pool, the record stays at `locked_amount == 0` until a
-  future release path handles zero-amount records; it holds no tokens and
-  cannot be re-locked into (the lock instruction still works on it, it
-  simply starts from 0).
+- **A loss never empties a LockRecord.** The token count is the dollar loss
+  times the locked amount divided by the collateral value saved at open, and
+  the dollar loss stops at max_loss_usdc, which is below the collateral value,
+  so a close always leaves locked tokens in the record and it stays
+  withdrawable after close.
 - Collateral valuation is AMM spot price (see above); TWAP + depth-aware
   haircuts are roadmap.
 
