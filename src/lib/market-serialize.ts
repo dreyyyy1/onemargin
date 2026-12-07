@@ -116,5 +116,7 @@ export interface MarketApiRow {
 export interface MarketsApiResponse {
   generatedAt: number;
   stale?: boolean;
+  /** True when this is a placeholder served while the first upstream fetch runs in the background. */
+  loading?: boolean;
   markets: MarketApiRow[];
 }
