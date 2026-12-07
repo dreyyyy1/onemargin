@@ -1,3 +1,11 @@
+// NOTE (2026-12-07): this suite asserts the v2 loss rule. The deployed program
+// is v2.1 (upgrade tx HeBKvJSg1rxnpxGpeQX4Gb7aCFxjGNrU76r13hmEQ5fLBZdPLSgD2ukS7WQnzTfTE3bAgYv9uSW5pKFmhpy3BQx,
+// slot 530601399): a loss takes the number of locked tokens that matched that
+// dollar loss at the price saved at open, capped at the max loss — it does NOT
+// send all locked tokens to the pool. So the "full-loss path -> tokens to pool"
+// step below describes v2 behavior and would FAIL against the deployed v2.1
+// program. The v2.1 rule was verified by exact math checks on the deployed
+// formula (see programs/README.md); this suite was not re-run after the upgrade.
 // End-to-end test of the onemargin_lock v2 program on devnet.
 // Fresh burner funded by builder -> buy $5 YES on traction -> lock ->
 // init pool ($25) + fund -> open_position (long 10x, max_loss=credit,
