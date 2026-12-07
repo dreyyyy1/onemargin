@@ -11,6 +11,8 @@ program the live app calls — read the refusal rules in
   ([Solscan](https://solscan.io/tx/3kynaY3HLghwmaDb7JjAD7TTFxrNvVy3k8U2GBYj3RpcRqhvX42Zmia6kkRjFxmXYqcmhcMmAcXWsSUF4CFbx4Dm?cluster=devnet))
 - **Deploy tx (v2 upgrade):** `5A2Cnpvxntr7noBiEwQG7f1FLCNDB96AKNxjb98TD6apzaD3a53eA86cDSTKJ74nKdMUboJ2Q8hwmskbdG6fCnyL`
   ([Solscan](https://solscan.io/tx/5A2Cnpvxntr7noBiEwQG7f1FLCNDB96AKNxjb98TD6apzaD3a53eA86cDSTKJ74nKdMUboJ2Q8hwmskbdG6fCnyL?cluster=devnet))
+- **Deploy tx (v2.1 upgrade):** `HeBKvJSg1rxnpxGpeQX4Gb7aCFxjGNrU76r13hmEQ5fLBZdPLSgD2ukS7WQnzTfTE3bAgYv9uSW5pKFmhpy3BQx` (slot 530601399, data length 367,288 bytes, authority still the builder wallet)
+  ([Solscan](https://solscan.io/tx/HeBKvJSg1rxnpxGpeQX4Gb7aCFxjGNrU76r13hmEQ5fLBZdPLSgD2ukS7WQnzTfTE3bAgYv9uSW5pKFmhpy3BQx?cluster=devnet))
 - **IDL:** [`onemargin_lock/idl/onemargin_lock.json`](onemargin_lock/idl/onemargin_lock.json)
 - **E2E test (v2):** `test-program-v2.cjs` in the program workspace
   (fresh burner → buy YES → lock → pool init/fund → open → refusal matrix
