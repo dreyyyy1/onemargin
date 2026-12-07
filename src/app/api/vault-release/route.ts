@@ -16,7 +16,7 @@ import nacl from "tweetnacl";
  *
  * The burner signs
  *   onemargin-release:<wallet>:<market>:<yesMint>:<yesRaw>:<noMint>:<noRaw>:<nonce>:<ts>
- * attesting its preview positions are closed (the UI enforces zero open
+ * attesting its on-chain positions are closed (the UI enforces zero open
  * positions before calling). This route:
  *   1. verifies the ed25519 signature and that EVERY body field equals the
  *      signed field (mint + exact raw amounts are bound into the signature);
@@ -38,12 +38,10 @@ import nacl from "tweetnacl";
  * serverless instance); the chain-derived already-released accounting is
  * the durable protection — a replayed request finds locked − released = 0.
  *
- * Honest scope: positions are off-chain previews, so "no release while
- * credit is in use" is enforced by the UI + this signed attestation, not
- * by a program. The vault is one shared custodial account; per-user PDA
- * vaults in an Anchor program (release instruction carries exact mint +
- * amount, program refuses release while credit is in use, no server key)
- * are the production design — see README roadmap.
+ * Honest scope: this legacy route is NOT the live path. Live positions are
+ * on-chain Position accounts in the OneMargin program, and release is
+ * refused by the program while a position is open on the lock. This route
+ * exists only for the Dec 5 proof tokens in the old custodial vault.
  */
 const RPCS = ["https://devnet.rpcpool.com", "https://api.devnet.solana.com"];
 const PM_AMM_PROGRAM = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
