@@ -178,8 +178,11 @@ export function parseTrade(tx: VersionedTransactionResponse, m: MarketRef, signa
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function fetchTx(conn: Connection, sig: string): Promise<VersionedTransactionResponse | null> {
+  // 2 attempts only: the web3.js Connection already retries 429s internally
+  // with backoff (visible in Vercel logs); more outer retries just compound
+  // a throttled call toward the 60s serverless limit.
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try { return await conn.getTransaction(sig, { maxSupportedTransactionVersion: 0 }); }
     catch (e) { lastErr = e; await sleep(1500 * (attempt + 1)); }
   }
