@@ -1,7 +1,7 @@
 {
  "note": "Seed snapshot of verified on-chain traction (read from devnet via the app own fetchStats; every record is a real pm-AMM swap tx). Served instantly on cold serverless instances so traction never shows blank/0 while the first live refresh runs; the background refresh replaces it with fresh data within seconds under normal RPC conditions. Regenerate when totals move materially: curl the local /api/stats and replace payload.",
  "payload": {
-  "generatedAt": 1796688570967,
+  "generatedAt": 1796748821117,
   "markets": [
    {
     "pda": "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep",
