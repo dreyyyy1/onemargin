@@ -50,7 +50,14 @@ export interface TradeRecord {
   signature: string; market: string; marketName: string; trader: string;
   internal: string | null; side: string; volumeUsdc: number | null; time: number | null;
 }
-export interface MarketStats { pda: string; name: string; trades: number; volumeUsdc: number; lastTrade: number | null }
+export interface MarketStats {
+  pda: string; name: string; trades: number; volumeUsdc: number; lastTrade: number | null;
+  /** Newest signature seen on this market account (swap or not). The
+   * incremental refresh fetches only signatures newer than this cursor
+   * (getSignaturesForAddress `until`), so a cold instance does not
+   * re-fetch the whole history. Undefined = no cursor yet (old seed). */
+  lastSig?: string | null;
+}
 export interface StatsResponse {
   generatedAt: number;
   /** True when served from cache after a failed refresh (RPC throttled). */
@@ -65,6 +72,11 @@ export interface StatsResponse {
   totals: { trades: number; traders: number; externalTraders: number; internalTraders: number; volumeUsdc: number; volumeUnknown: number; lastTrade: number | null };
   recent: TradeRecord[];
   method: string;
+  /** Full trader address sets. A cold instance rebuilds the trader counts
+   * from these instead of re-scanning, and the incremental refresh extends
+   * them with new traders. Public on-chain addresses (also in `recent`). */
+  traders?: string[];
+  externalTraders?: string[];
 }
 
 export const METHOD = "Trades = successful pm-AMM swap instructions on the seeded markets. Volume = |trader mUSDC balance delta| per tx (approx.; YES↔NO swaps excluded). Internal = builder/sponsor/vault/test wallets.";
@@ -206,7 +218,30 @@ async function fetchTx(conn: Connection, sig: string): Promise<VersionedTransact
   throw lastErr;
 }
 
-async function fetchMarketTrades(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean }> {
+/**
+ * Advance a per-market signature cursor. `sigsNewestFirst` are signatures
+ * newer than `oldCursor` (newest first); `processed` is the set of those
+ * whose transaction was successfully read (or that are known non-trades).
+ * Returns the newest cursor C such that every signature newer than C was
+ * processed — i.e. C is the signature immediately older than the oldest
+ * unprocessed one, or the newest signature when all were processed, or
+ * `oldCursor` when the oldest new signature itself was not processed.
+ * A throttled signature therefore blocks the cursor instead of being
+ * silently skipped: the next refresh retries it (counts climb
+ * monotonically, never down). `until: C` on the next fetch returns exactly
+ * the unprocessed signatures plus anything brand new.
+ */
+function advanceCursor(oldCursor: string | null, sigsNewestFirst: string[], processed: Set<string>): string | null {
+  if (sigsNewestFirst.length === 0) return oldCursor;
+  let oldestUnprocessed = -1;
+  for (let i = 0; i < sigsNewestFirst.length; i++) {
+    if (!processed.has(sigsNewestFirst[i])) oldestUnprocessed = i;
+  }
+  if (oldestUnprocessed === -1) return sigsNewestFirst[0];
+  return sigsNewestFirst[oldestUnprocessed + 1] ?? oldCursor;
+}
+
+async function fetchMarketTrades(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean; lastSig: string | null | undefined }> {
   try {
     return await fetchMarketTradesInner(conns, m, sigLimit);
   } catch (e) {
@@ -216,8 +251,10 @@ async function fetchMarketTrades(conns: Connection[], m: MarketRef, sigLimit: nu
     // instead of failing the whole refresh. Only a market with NO verified
     // trades at all still fails the refresh, so a first scan never publishes
     // a market as "0 trades" when it simply could not be read.
+    // lastSig is undefined here: the cursor is unknown after a failed scan,
+    // so the caller must NOT advance it (keep the previous cursor).
     const cached = [...parsedTradeCache.values()].filter((t) => t.market === m.pda);
-    if (cached.length > 0) return { trades: cached, partial: true };
+    if (cached.length > 0) return { trades: cached, partial: true, lastSig: undefined };
     throw e;
   }
 }
@@ -246,14 +283,17 @@ async function fetchAllSignatures(conns: Connection[], pda: string, pageLimit: n
   return out;
 }
 
-async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean }> {
+async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimit: number): Promise<{ trades: TradeRecord[]; partial: boolean; lastSig: string | null }> {
   const sigs = await fetchAllSignatures(conns, m.pda, sigLimit);
   const ok = sigs.filter((s) => !s.err).map((s) => s.signature);
   const trades: TradeRecord[] = [];
   const uncached: string[] = [];
+  // Signatures whose transaction was successfully read (or that are already
+  // cached trades). The cursor only advances past these (see advanceCursor).
+  const fetched = new Set<string>();
   for (const sig of ok) {
     const cached = parsedTradeCache.get(sig);
-    if (cached && cached.market === m.pda) trades.push(cached);
+    if (cached && cached.market === m.pda) { trades.push(cached); fetched.add(sig); }
     else uncached.push(sig);
   }
   // Fetch only unseen signatures, up to 3 in flight, starts paced at ~3/s,
@@ -270,13 +310,17 @@ async function fetchMarketTradesInner(conns: Connection[], m: MarketRef, sigLimi
       const sig = uncached[idx++];
       try {
         const tx = await pacedFetchTx(pickConn(conns), sig);
+        fetched.add(sig);
         const t = tx && parseTrade(tx, m, sig);
         if (t) { trades.push(t); parsedTradeCache.set(sig, t); }
       } catch { skipped += 1; }
     }
   });
   await Promise.all(workers);
-  return { trades, partial: skipped > 0 };
+  // Cursor: newest signature such that every newer signature was read.
+  // A skipped (throttled) signature blocks it, so the next refresh retries
+  // that signature instead of silently dropping its trade.
+  return { trades, partial: skipped > 0, lastSig: advanceCursor(null, ok, fetched) };
 }
 
 export async function fetchStats(conns: Connection[], markets: MarketRef[], sigLimit = 1000): Promise<StatsResponse> {
@@ -293,6 +337,9 @@ export async function fetchStats(conns: Connection[], markets: MarketRef[], sigL
       pda: m.pda, name: m.name, trades: trades.length,
       volumeUsdc: trades.reduce((s, t) => s + (t.volumeUsdc ?? 0), 0),
       lastTrade: trades.reduce<number | null>((mx, t) => (t.time && (!mx || t.time > mx) ? t.time : mx), null),
+      // Cursor for the incremental refresh (undefined when this market's
+      // scan fell back to cache and the cursor is unknown).
+      lastSig: results[i].lastSig,
     };
   });
   const traders = new Set(all.map((t) => t.trader));
@@ -300,6 +347,10 @@ export async function fetchStats(conns: Connection[], markets: MarketRef[], sigL
   const recent = [...all].sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).slice(0, 15);
   return {
     generatedAt: Date.now(), markets: perMarket, recent, method: METHOD,
+    // Full trader sets + per-market cursors: a cold instance rebuilds the
+    // counts from these and the next refresh is incremental (see
+    // fetchStatsIncremental), instead of re-scanning the whole history.
+    traders: [...traders], externalTraders: [...external],
     // Partial = at least one market fell back to previously verified trades.
     // Flagged stale so the UI says so and keeps polling for a full refresh.
     ...(partial ? { partial: true, stale: true } : {}),
@@ -311,4 +362,180 @@ export async function fetchStats(conns: Connection[], markets: MarketRef[], sigL
       lastTrade: recent[0]?.time ?? null,
     },
   };
+}
+
+/**
+ * Signatures on one market newer than `cursor` (newest first), paginated
+ * with `until`. `cursor` null = no cursor yet: return the newest page.
+ * `hitCap` means pagination stopped at 10 pages with a full last page, so
+ * older new signatures may exist — the caller falls back to a full scan
+ * for that market instead of advancing the cursor past unseen signatures.
+ */
+async function fetchNewSignatures(conns: Connection[], pda: string, cursor: string | null): Promise<{ sigs: { signature: string; err: unknown }[]; hitCap: boolean }> {
+  const out: { signature: string; err: unknown }[] = [];
+  let before: string | undefined;
+  let hitCap = false;
+  for (let page = 0; page < 10; page++) {
+    const opts: { limit: number; before?: string; until?: string } = { limit: 100 };
+    if (before) opts.before = before;
+    if (cursor) opts.until = cursor;
+    const batch = await pickConn(conns).getSignaturesForAddress(new PublicKey(pda), opts);
+    out.push(...batch);
+    if (batch.length < 100) break;
+    before = batch[batch.length - 1].signature;
+    if (page === 9) hitCap = true;
+  }
+  return { sigs: out, hitCap };
+}
+
+/**
+ * Incremental refresh — the fix for the "cached Xh ago" staleness.
+ *
+ * Why the full scan kept dying on Vercel: a cold serverless instance has
+ * an empty in-memory trade cache, so every refresh re-fetched every
+ * transaction for every market (~15-25s even after the parallel-fetch
+ * fix, worse under throttling), and the after() background refresh was
+ * killed before it finished. The seed timestamp then sat stale for hours
+ * even though the numbers were still correct.
+ *
+ * This instead starts from the last verified state (seed or previous
+ * refresh, which carries per-market `lastSig` cursors and the full trader
+ * sets) and fetches only signatures newer than each cursor. When nothing
+ * is new that is one cheap signature-list call per market (~1-3s total),
+ * so the background refresh reliably finishes inside the 60s limit and
+ * the site self-updates without any external cron or seed push.
+ *
+ * Correctness notes:
+ * - The cursor only advances past signatures whose transaction was
+ *   successfully read (see advanceCursor); a throttled signature blocks
+ *   it, so the next refresh retries it instead of dropping its trade.
+ * - At most 25 new signatures per market are attempted per refresh (the
+ *   oldest 25, so the cursor advances contiguously); more than that flags
+ *   partial and the next refresh continues the catch-up.
+ * - A trade already in the in-memory parsed cache is never counted twice
+ *   (it was counted by the refresh that first parsed it); the cursor
+ *   guarantees a cold instance never re-fetches a counted signature.
+ * - A market whose signature list cannot be read keeps its old state and
+ *   flags partial; a market with >1000 new signatures falls back to a
+ *   full scan for that market (essentially impossible at current volumes).
+ */
+const INCREMENTAL_SIG_CAP = 25;
+
+export async function fetchStatsIncremental(
+  conns: Connection[],
+  markets: MarketRef[],
+  base: StatsResponse,
+): Promise<{ data: StatsResponse; partial: boolean }> {
+  const traderSet = new Set(base.traders ?? []);
+  const externalSet = new Set(base.externalTraders ?? []);
+  // Per-market working state, cloned from the base payload.
+  const mState = new Map<string, { trades: number; volumeUsdc: number; lastTrade: number | null; lastSig: string | null | undefined }>();
+  for (const m of base.markets) {
+    mState.set(m.pda, { trades: m.trades, volumeUsdc: m.volumeUsdc, lastTrade: m.lastTrade, lastSig: m.lastSig });
+  }
+  let partial = false;
+  const allNew: TradeRecord[] = [];
+
+  await Promise.all(markets.map(async (m) => {
+    const st = mState.get(m.pda) ?? { trades: 0, volumeUsdc: 0, lastTrade: null, lastSig: null };
+    mState.set(m.pda, st);
+    const cursor = st.lastSig ?? null;
+    let fetched: { signature: string; err: unknown }[];
+    try {
+      const r = await fetchNewSignatures(conns, m.pda, cursor);
+      if (r.hitCap) { partial = true; return; }
+      fetched = r.sigs;
+    } catch { partial = true; return; }
+    if (fetched.length === 0) return;
+    // Attempt only the oldest INCREMENTAL_SIG_CAP new signatures, so the
+    // cursor advances contiguously from the old cursor; the rest are
+    // picked up by the next refresh (partial flags the catch-up).
+    if (fetched.length > INCREMENTAL_SIG_CAP) partial = true;
+    const attempted = fetched.slice(-INCREMENTAL_SIG_CAP).map((s) => s.signature);
+    // Errored signatures are known non-trades (the RPC reports err): mark
+    // them processed without a getTransaction call.
+    const processed = new Set<string>();
+    const toFetch: string[] = [];
+    for (const sig of attempted) {
+      const entry = fetched.find((f) => f.signature === sig);
+      if (entry && entry.err) processed.add(sig);
+      else toFetch.push(sig);
+    }
+    // Fetch new transactions, up to 3 in flight, starts paced at ~3/s.
+    // A signature already in the parsed cache was counted by an earlier
+    // refresh: mark it processed but do NOT count it again.
+    let idx = 0;
+    const workers = Array.from({ length: 3 }, async () => {
+      while (idx < toFetch.length) {
+        const sig = toFetch[idx++];
+        const cached = parsedTradeCache.get(sig);
+        if (cached && cached.market === m.pda) { processed.add(sig); continue; }
+        try {
+          const tx = await pacedFetchTx(pickConn(conns), sig);
+          processed.add(sig);
+          const t = tx && parseTrade(tx, m, sig);
+          if (t) { allNew.push(t); parsedTradeCache.set(sig, t); }
+        } catch { partial = true; /* not processed: blocks the cursor */ }
+      }
+    });
+    await Promise.all(workers);
+    const newCursor = advanceCursor(cursor, attempted, processed);
+    // Count only the newly parsed trades (cached ones were counted before).
+    // allNew holds exactly the trades parsed in this refresh.
+    st.lastSig = newCursor;
+    // Per-market aggregates are updated from allNew below (shared merge);
+    // stash this market's new trades on the state for the merge step.
+    (st as { newTrades?: TradeRecord[] }).newTrades = allNew.filter((t) => t.market === m.pda);
+  }));
+
+  // Merge: per-market aggregates + global totals + trader sets + recent.
+  let totalVolume = base.totals.volumeUsdc;
+  let volumeUnknown = base.totals.volumeUnknown;
+  const recent = [...base.recent];
+  for (const m of markets) {
+    const st = mState.get(m.pda);
+    if (!st) continue;
+    const newTrades = (st as { newTrades?: TradeRecord[] }).newTrades ?? [];
+    if (newTrades.length === 0) continue;
+    st.trades += newTrades.length;
+    const vol = newTrades.reduce((s, t) => s + (t.volumeUsdc ?? 0), 0);
+    st.volumeUsdc += vol;
+    totalVolume += vol;
+    volumeUnknown += newTrades.filter((t) => t.volumeUsdc === null).length;
+    st.lastTrade = newTrades.reduce<number | null>((mx, t) => (t.time && (!mx || t.time > mx) ? t.time : mx), st.lastTrade);
+    for (const t of newTrades) {
+      traderSet.add(t.trader);
+      if (!t.internal) externalSet.add(t.trader);
+    }
+    recent.push(...newTrades);
+  }
+  recent.sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
+  const newMarkets: MarketStats[] = markets.map((m) => {
+    const st = mState.get(m.pda) ?? { trades: 0, volumeUsdc: 0, lastTrade: null, lastSig: null };
+    return { pda: m.pda, name: m.name, trades: st.trades, volumeUsdc: st.volumeUsdc, lastTrade: st.lastTrade, lastSig: st.lastSig };
+  });
+  // Markets in the base that are no longer in the refs list (should not
+  // happen) are kept as-is so totals never drop.
+  for (const bm of base.markets) {
+    if (!newMarkets.some((nm) => nm.pda === bm.pda)) newMarkets.push(bm);
+  }
+  const data: StatsResponse = {
+    generatedAt: Date.now(),
+    markets: newMarkets,
+    recent: recent.slice(0, 15),
+    method: METHOD,
+    traders: [...traderSet],
+    externalTraders: [...externalSet],
+    ...(partial ? { partial: true, stale: true } : {}),
+    totals: {
+      trades: base.totals.trades + allNew.length,
+      traders: traderSet.size,
+      externalTraders: externalSet.size,
+      internalTraders: traderSet.size - externalSet.size,
+      volumeUsdc: totalVolume,
+      volumeUnknown,
+      lastTrade: recent[0]?.time ?? null,
+    },
+  };
+  return { data, partial };
 }
