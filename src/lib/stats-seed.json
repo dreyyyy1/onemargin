@@ -1,45 +1,60 @@
 {
  "note": "Seed snapshot of verified on-chain traction (read from devnet via the app own fetchStats; every record is a real pm-AMM swap tx). Served instantly on cold serverless instances so traction never shows blank/0 while the first live refresh runs; the background refresh replaces it with fresh data within seconds under normal RPC conditions. Regenerate when totals move materially: curl the local /api/stats and replace payload.",
  "payload": {
-  "generatedAt": 1796748821117,
+  "generatedAt": 1796828805802,
   "markets": [
    {
     "pda": "78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep",
     "name": "Will SOL be above $54 on Dec 8?",
     "trades": 24,
     "volumeUsdc": 395.86616900000024,
-    "lastTrade": 1796685055
+    "lastTrade": 1796685055,
+    "lastSig": "2iSbxKUmqgc1R1ScTvkUoFkNVGkNxqo67SDSfpnR2n6WJvv6i7H4CWB7LjCmaqLmDBRDDzox7rwV3CnSHKziz2rt"
    },
    {
     "pda": "Acp7LXcq8bPSxfMp8YQ1sdHNGrztcN963Sw2Yvy1cDaa",
     "name": "Will SOL be above $62 on Jan 7?",
-    "trades": 16,
-    "volumeUsdc": 223.1879919999999,
-    "lastTrade": 1796688280
+    "trades": 17,
+    "volumeUsdc": 224.1879919999999,
+    "lastTrade": 1796826723,
+    "lastSig": "BWi7rszNcpuATJm9wYNHN73ZoQn64h3DFWJvDdPpirqP2DWgHpY9FvjC8kBdkA5jbAkR4FRkfV7U4auCEurb3YW"
    },
    {
     "pda": "EPqMfwfRB5RfcaWVGpXNmBtQBiqbMxuuEw8ELQPvCfBU",
     "name": "Will SOL be above $55 on Jan 7?",
     "trades": 4,
     "volumeUsdc": 11.781454000000053,
-    "lastTrade": 1796685015
+    "lastTrade": 1796685015,
+    "lastSig": "2JFMSVHQByQhqy21mQ95AeVrcbP51Ju4fuAmYZwnNNcj9UZD8UQZgAbzA1bm41ueXh3ZhWZnpkRde1o8Ghnz8cXG"
    },
    {
     "pda": "DUTS8fxSbkALo6pYHuTyfzkkFJvEtg1zRdQGTN9f316K",
     "name": "Will SOL be above $70 on Jan 7?",
     "trades": 0,
     "volumeUsdc": 0,
-    "lastTrade": null
+    "lastTrade": null,
+    "lastSig": "4y7SHG7oJtxybuJdTzhoJxhqkJPASJP3RJRhG5RYoDWMk9MWBVaVdSBE4MRwG8unr4EBJP1kVSphT9v8osxDEyeX"
    },
    {
     "pda": "CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr",
     "name": "Will OneMargin win a prize in this hackathon?",
     "trades": 4,
     "volumeUsdc": 61.929428999999914,
-    "lastTrade": 1796685020
+    "lastTrade": 1796685020,
+    "lastSig": "5GZc5PSjgC5D6XxkuNQoq3YgAF8bwuNgj8xn31QvvGDmpoxLHnCzE92dCgvpPqtxt8jSe2a9jthPuwZsLEdXkJSd"
    }
   ],
   "recent": [
+   {
+    "signature": "BWi7rszNcpuATJm9wYNHN73ZoQn64h3DFWJvDdPpirqP2DWgHpY9FvjC8kBdkA5jbAkR4FRkfV7U4auCEurb3YW",
+    "market": "Acp7LXcq8bPSxfMp8YQ1sdHNGrztcN963Sw2Yvy1cDaa",
+    "marketName": "Will SOL be above $62 on Jan 7?",
+    "trader": "2BRRhdPCvXLUqY9A6F1QHR1Ur4k6vX4BC4boeLAtt4Ad",
+    "internal": "v11 record burner",
+    "side": "Buy YES",
+    "volumeUsdc": 1,
+    "time": 1796826723
+   },
    {
     "signature": "2U1q1JvZ9sodDtNzEFAuqrH15TtnvdPLbZPMZBm8pRboFesZtDFuKTogw9KmHUTpjE5ygBd6m2htAf5BV7dpsbGL",
     "market": "Acp7LXcq8bPSxfMp8YQ1sdHNGrztcN963Sw2Yvy1cDaa",
@@ -179,27 +194,49 @@
     "side": "Buy YES",
     "volumeUsdc": 50,
     "time": 1796681166
-   },
-   {
-    "signature": "3Rt2wQFtdpgiWzCJ3JYupCWHfkbxoMWw3tL3Ros7Qq4sGb1NnkxfQvytT1nxcgPr1CSe9TfWbotFecR8UX4u1zDg",
-    "market": "CabfgwzKvsUAjZwu3XdxKVdoz7pKkov88SYEEJv68nEr",
-    "marketName": "Will OneMargin win a prize in this hackathon?",
-    "trader": "5aaThGyx1qK4gsQSNEp8vynw6bWRPSE3e2vM3iREtXue",
-    "internal": null,
-    "side": "Sell YES",
-    "volumeUsdc": 3.6757900000000063,
-    "time": 1796667482
    }
   ],
   "method": "Trades = successful pm-AMM swap instructions on the seeded markets. Volume = |trader mUSDC balance delta| per tx (approx.; YES\u2194NO swaps excluded). Internal = builder/sponsor/vault/test wallets.",
+  "traders": [
+   "5aaThGyx1qK4gsQSNEp8vynw6bWRPSE3e2vM3iREtXue",
+   "Fn3nxMzjGUBYuYnxLXDewjZDjvf4rRr2NzvaonNccnnJ",
+   "GWbQZFArY15MdLubcLQiYq7GgkMsEzbrM2JsC6hQx2S4",
+   "9Q3TzAcq9nhsXaCZgPXR4j9Uxv89JERzSoT3xUt47b1Z",
+   "DVw8HxNoQapgjC9n6Y2479zeLXviw8ga2c3rwj1p5jzL",
+   "5Sv94DiCeJSShEAXsodr4nrcmcmcWqEQrxX73CnF2iwW",
+   "58iecrZg6HCZfWywyA6yD7UNPQE1Wb962P21WX6hHSfq",
+   "GTuFyHbnHKQDa9hZb3oGa2L9bmwoVRmatgzFxqB9Tnzw",
+   "6tUJRmUZQRiLuLTGS8VHeSfxKpmwEhEvfY6pKvWPBLBZ",
+   "2rXKeq2XjvAMrhzTFTxtbmuMhYML9Yussyx2eDv6NE5t",
+   "7sTWpxRqvtD7E6LRsmKds8xYxpQKANkDuQqm8JvReL6h",
+   "C3b9nRADLmJ87ynkGKHuzQKXTnSaqdEiZD5fK5r6xXzR",
+   "7fWB8mScBAFEQgEqjAjxVQxj7wiBAw4a98GKtzrFeGLL",
+   "HoyHGJCD5AqV2fmBq7xyTDpcKQNMjzD31n2VfuScEf7J",
+   "2BRRhdPCvXLUqY9A6F1QHR1Ur4k6vX4BC4boeLAtt4Ad",
+   "75gAD4GwT49kW2YQ1JsxisogeetnufSRi6cVktav1knk",
+   "H58TUs2K9mdu8RAnmUizbxM8YyvYr96fWxJvCuYTaebs",
+   "FDrwQjQHg9E1teUuo2mJotsbepAofiuJdedrPUa1H66e",
+   "9QYnbupK4N3gRBjZSyDPWYh7XPkw4HH4ewSFcBzqDKmT",
+   "9MypYcmF4m1Q3wMVsof5LCZC2acep16BQBvUds3dn6Mc"
+  ],
+  "externalTraders": [
+   "5aaThGyx1qK4gsQSNEp8vynw6bWRPSE3e2vM3iREtXue",
+   "GWbQZFArY15MdLubcLQiYq7GgkMsEzbrM2JsC6hQx2S4",
+   "9Q3TzAcq9nhsXaCZgPXR4j9Uxv89JERzSoT3xUt47b1Z",
+   "DVw8HxNoQapgjC9n6Y2479zeLXviw8ga2c3rwj1p5jzL",
+   "5Sv94DiCeJSShEAXsodr4nrcmcmcWqEQrxX73CnF2iwW",
+   "HoyHGJCD5AqV2fmBq7xyTDpcKQNMjzD31n2VfuScEf7J",
+   "9QYnbupK4N3gRBjZSyDPWYh7XPkw4HH4ewSFcBzqDKmT",
+   "9MypYcmF4m1Q3wMVsof5LCZC2acep16BQBvUds3dn6Mc"
+  ],
   "totals": {
-   "trades": 48,
+   "trades": 49,
    "traders": 20,
    "externalTraders": 8,
    "internalTraders": 12,
-   "volumeUsdc": 692.7650440000001,
+   "volumeUsdc": 693.7650440000001,
    "volumeUnknown": 0,
-   "lastTrade": 1796688280
+   "lastTrade": 1796826723
   }
  }
 }
