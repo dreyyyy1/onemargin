@@ -2,14 +2,15 @@ import { NextResponse, after } from "next/server";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { AnchorProvider } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
-import { fetchStats, METHOD } from "../../../lib/stats";
+import { fetchStats, fetchStatsIncremental, METHOD } from "../../../lib/stats";
 import type { MarketRef, StatsResponse } from "../../../lib/stats";
 import seedFile from "../../../lib/stats-seed.json";
 import { DEMO_MARKET_NAME, DEMO_MARKET_PDA, MONTHLY_55_MARKET_NAME, MONTHLY_55_MARKET_PDA, MONTHLY_70_MARKET_NAME, MONTHLY_70_MARKET_PDA, PRIZE_MARKET_NAME, PRIZE_MARKET_PDA, TRACTION_MARKET_NAME, TRACTION_MARKET_PDA } from "../../../lib/config";
 
 export const dynamic = "force-dynamic";
-/** Background refresh budget: a first full scan is ~15-25s after the
- * incremental-cache + parallel-fetch fix (was ~90s sequential). */
+/** Background refresh budget: an incremental refresh is ~1-3s when nothing
+ * is new (one signature-list call per market past each cursor); a first
+ * full scan is ~15-25s. Both fit the 60s serverless limit. */
 export const maxDuration = 60;
 
 /**
@@ -30,7 +31,9 @@ export const maxDuration = 60;
  * - A failed refresh never clears the cache: the last good payload keeps
  *   being served (stale) instead of a 502.
  * Fresh window is 5 min — traction changes slowly, and the incremental
- * trade cache in lib/stats.ts makes a refresh cost only new signatures.
+ * refresh in lib/stats.ts costs only signatures newer than each market's
+ * cursor (usually none), so a refresh finishes in seconds and the site
+ * self-updates without any external seed push.
  */
 const RPCS = ["https://devnet.rpcpool.com", "https://api.devnet.solana.com"];
 const PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
@@ -109,10 +112,24 @@ async function refreshOnce(): Promise<void> {
   // Two attempts, RPCs round-robined inside the scan (see lib/stats.ts).
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      // No explicit limit: fetchStats paginates signatures (page 1000) so
-      // no market is truncated. Previously `40` here silently dropped
-      // older trades on any market past 40 signatures.
-      const data = await fetchStats(conns, await withMints(conns, refs));
+      const minted = await withMints(conns, refs);
+      const base = cache?.data;
+      // Incremental refresh when the cached state carries per-market
+      // cursors + the full trader sets (new seed format, or a previous
+      // refresh). That fetches only signatures newer than each cursor —
+      // ~1-3s when nothing is new — so the after() background refresh
+      // reliably finishes inside the 60s serverless limit and the site
+      // self-updates. Without cursors (old seed) fall back to a full scan,
+      // which also computes the cursors for the next refresh.
+      const canIncremental = !!base
+        && Array.isArray(base.traders) && Array.isArray(base.externalTraders)
+        && base.markets.every((m) => m.lastSig !== undefined);
+      const data = canIncremental
+        ? (await fetchStatsIncremental(conns, minted, base)).data
+        // No explicit limit: fetchStats paginates signatures (page 1000) so
+        // no market is truncated. Previously `40` here silently dropped
+        // older trades on any market past 40 signatures.
+        : await fetchStats(conns, minted);
       // Monotonic guard (2026-12-07 undercount): a throttled refresh can
       // return a partial payload with FEWER trades than the last good one
       // (skipped getTransaction calls; newest-first fetch keeps only the
