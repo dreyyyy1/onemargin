@@ -38,7 +38,7 @@ Judges: open the deployed URL — a burner wallet is created and funded automati
 ## Live demo
 - **Vercel (primary):** https://onemargin.vercel.app — production deploy from `main`, `/api/phoenix` live mark + `/api/sponsor` devnet SOL fee top-up for burner wallets.
 - **GitHub Pages (backup):** https://dreyyyy1.github.io/onemargin/ — static export on the `gh-pages` branch (Phoenix mark via direct CORS fetch).
-- **Demo video:** v3, 120.6s, 720p, narrated + burned captions (85s v2 demo + ~36s mainnet-switch outro naming all six fixes, no competitor names) — upload link TBD (added to the hackathon submission).
+- **Demo video:** v11, 189.77s, 720p, narrated + burned captions — https://youtu.be/1l2syftPgfM (submitted in both hackathon video fields).
 
 ## Seeded markets (devnet, builder-seeded)
 - **Traction:** "Will SOL be above $54 on Dec 8?" — PDA `78UFirNHG4yQhoQx9jgeEMAN2LrNet8JWzqmq3ifR2ep`, ends 2026-12-08T21:00:00Z (22:00 WAT), 50 mUSDC seed. Pinned first in the app (`src/lib/config.ts`).
@@ -59,7 +59,7 @@ The site's **Live traction** section (and `GET /api/stats` on Vercel) reads the 
 ## Honest limits
 - **The position is opened and paid by the OneMargin program.** Entry comes from Pyth, the max win and max loss are written at open, and the house pool pays wins.
 - The vault lock is enforced by the **`onemargin_lock` Anchor program** on devnet (`Dx9CMximt4CCZP3y6t2xutbcYeX3sNufQhWZvxwsGJg1`): per-user PDA vaults, exact mint + amount binding via PDA seeds, release refused while a position is open on the lock, no server key. **The flag hole is closed:** there is no instruction that lets the owner mark or clear the in-use flag, the program sets it on open and clears it only on close/settle, and a position that would still be open when the prediction market ends is rejected at open. **Remaining limits:** the program reads the SOL price from Pyth's sponsored devnet push account, so close/settle depend on that pusher staying fresh (max age 120s for close, generous on the settle path); the house pool is small (funded from the builder wallet, max win $5 per position, open fails if the pool cannot cover it); the program is unaudited devnet code with a single upgrade authority (builder wallet) — audit + multisig/timelocked upgrades are mainnet prerequisites (roadmap #2). Legacy note: the pre-program custodial vault (`EjnDEJnw…`) and `/api/vault-release` remain in the repo for the Dec 5 proof tokens (18.48331 YES) but are no longer used by the UI.
-- Liquidation prices are preview estimates (0.5% maintenance assumption), not Phoenix's exact margin engine.
+- Liquidation prices are preview estimates (0.5% maintenance assumption), not an enforced on-chain liquidation rule yet.
 - Devnet only. No mainnet funds, no mainnet keys. Burner keys live in `localStorage` — never use this pattern with real funds.
 
 ## How OneMargin makes money
@@ -108,7 +108,7 @@ This build is devnet-only. Below is every known limitation of the current demo a
 - The **keeper rule: sell prediction collateral first**, then close perps worst-first.
 
 ## Difference vs closest rival
-SolEdge (delta-hedge desk) *hedges* a perp with a prediction position. OneMargin *collateralizes* the perp with the prediction position — a new input (outcome tokens as margin) at a new moment (opening a perp without unwinding a prediction trade). Competitor check 2026-12-05: 0 GitHub repos for "cross margin prediction market perp collateral solana" / "unified margin pm-amm perp" (GitHub + web + X indexed posts; private submissions unseen).
+The closest rival *hedges* a perp with a prediction position. OneMargin *collateralizes* the perp with the prediction position — a new input (outcome tokens as margin) at a new moment (opening a perp without unwinding a prediction trade). Competitor check 2026-12-05: 0 GitHub repos for "cross margin prediction market perp collateral solana" / "unified margin pm-amm perp" (GitHub + web + X indexed posts; private submissions unseen).
 
 ## Stack
 Next.js + `@pm-amm/sdk` (helpers `quoteSwap`/`minOutput`/`marketState` for exact quotes) + `@solana/spl-token` + Phoenix REST. Polling ≥15s, batched market reads per pm-AMM hackathon kit guidance.
