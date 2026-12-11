@@ -69,11 +69,10 @@ The site's **Live traction** section (and `GET /api/stats` on Vercel) reads the 
 1. **Margin origination fee** — when credit is issued against locked tokens, take a small cut, e.g. 0.5–1% of the credit. $50 position → $35 credit → ~$0.35 to the house. The user still gets leverage against a prediction position they could not get anywhere else today.
 2. **Borrow interest** — credit is effectively a loan against the prediction position, so it carries an interest rate while open (standard margin lending). Part of that interest funds the insurance pool.
 3. **Liquidation fee** — when the keeper must sell collateral to protect a position, the house takes a fee on the liquidated amount, as on every perp venue.
-4. **Phoenix revenue share** — if Phoenix accepts vault credit (roadmap item 1 — requires a Phoenix agreement, not in place), perp volume routed through OneMargin earns a referral/builder share of Phoenix trading fees. At scale this is the largest stream: OneMargin brings leveraged flow Phoenix cannot collateralize itself.
 
 **How the house's risk is covered.** The 30% haircut means the house lends $35 against $50 of collateral; the expiry haircut ramp shrinks credit toward zero before resolution; the keeper sells the prediction collateral *first*, so losses land on the trader's equity before they can touch the house; and the insurance fund (fed by borrow interest + liquidation fees, roadmap item 11) is the backstop, not the first line of defense.
 
-In short: users get capital efficiency — a prediction position that also margins a perp — and the house earns creator fees + lending spread + liquidation fees + routed perp volume.
+In short: users get capital efficiency — a prediction position that also margins a perp — and the house earns creator fees + lending spread + liquidation fees.
 
 ## Mainnet roadmap — limitations and fixes
 
@@ -98,9 +97,8 @@ This build is devnet-only. Below is every known limitation of the current demo a
 ### Mainnet launch sequence
 1. **Devnet** (current) — prove valuation, haircuts, health factor, keeper rules.
 2. **Audit** — vault program + keeper reviewed before real funds.
-3. **Phoenix integration** — vault credit accepted as margin collateral (requires Phoenix agreement; see item 1).
-4. **Capped pilot** — small per-market caps, low leverage limits, few eligible markets, insurance fund seeded.
-5. **Raise caps gradually** as depth, keeper coverage, and incident history justify it.
+3. **Capped pilot** — small per-market caps, low leverage limits, few eligible markets, insurance fund seeded.
+4. **Raise caps gradually** as depth, keeper coverage, and incident history justify it.
 
 ### What does NOT change on mainnet
 - The **time-to-expiry haircut** (credit decays to zero before resolution).
