@@ -220,7 +220,7 @@ function useStats(client: BurnerClient, connection: BurnerConn) {
       if (d.totals) {
         setStats(d);
         setSource(d.stale ? "server (cached — RPC busy)" : "server");
-        setRetrying(false);
+        setRetrying(!!d.stale);
         return;
       }
       throw new Error(d.error ?? "no stats");
@@ -256,8 +256,8 @@ function useStats(client: BurnerClient, connection: BurnerConn) {
     if (!retrying && !stats?.loading && !stats?.stale) return;
     let n = 0;
     let timer: ReturnType<typeof setTimeout>;
-    const tick = () => { n += 1; load(); if (n < 10) timer = setTimeout(tick, [15_000, 30_000, 30_000, 30_000, 30_000, 30_000, 60_000, 60_000, 60_000][n - 1] ?? 60_000); };
-    timer = setTimeout(tick, 15_000);
+    const tick = () => { n += 1; load(); if (n < 12) timer = setTimeout(tick, [3_000, 5_000, 10_000, 15_000, 30_000, 30_000, 30_000, 30_000, 60_000, 60_000, 60_000][n - 1] ?? 60_000); };
+    timer = setTimeout(tick, 3_000);
     return () => clearTimeout(timer);
   }, [retrying, stats?.loading, stats?.stale, load]);
   return { stats, loading, err, source, load };
