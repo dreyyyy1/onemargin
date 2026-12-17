@@ -172,8 +172,22 @@ function scheduleRefresh(): Promise<void> {
 export async function GET() {
   if (cache) {
     if (Date.now() - cache.at >= CACHE_MS) {
-      // Serve the last good numbers at once; refresh behind the response.
-      after(() => scheduleRefresh());
+      // A cold serverless instance starts from the seed snapshot. Returning
+      // that snapshot immediately made the first visitor see "cached" stats
+      // for at least the client's 15s poll delay, and the background refresh
+      // could land on an instance that never served another request. The
+      // incremental refresh normally finishes in a few seconds, so wait for
+      // it briefly and answer fresh. If RPC is slow, fall back to the last
+      // good payload and let the same refresh continue in after().
+      const refresh = scheduleRefresh();
+      const finished = await Promise.race([
+        refresh.then(() => true),
+        sleep(12_000).then(() => false),
+      ]);
+      if (finished && cache && Date.now() - cache.at < CACHE_MS) {
+        return NextResponse.json(cache.data);
+      }
+      after(() => refresh);
       return NextResponse.json({ ...cache.data, stale: true });
     }
     return NextResponse.json(cache.data);
